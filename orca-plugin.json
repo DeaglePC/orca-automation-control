@@ -1,0 +1,61 @@
+{
+  "manifestVersion": 2,
+  "id": "automation-control",
+  "name": "Automation Control",
+  "version": "0.1.0",
+  "description": "High-density 24h visualization and fleet monitor for Orca automations.",
+  "engines": {
+    "orca": ">=1.4.291"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "dashboard",
+        "title": "Automation Control",
+        "icon": "activity",
+        "entry": "src/panel.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "commands": [
+      {
+        "id": "automation-control.refresh",
+        "title": "Refresh Automation Control Snapshot",
+        "when": "global"
+      }
+    ],
+    "settings": [
+      {
+        "key": "refreshIntervalSeconds",
+        "title": "Auto-refresh interval (seconds)",
+        "description": "How often the Automation Control panel refreshes snapshot data from Orca.",
+        "type": "integer",
+        "default": 60,
+        "minimum": 15,
+        "maximum": 600
+      },
+      {
+        "key": "showPausedByDefault",
+        "title": "Show paused automations by default",
+        "description": "Start with the Paused filter selected when opening the panel.",
+        "type": "boolean",
+        "default": false
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "automation:read"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "storage:own"
+    }
+  ]
+}
