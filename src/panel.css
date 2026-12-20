@@ -150,8 +150,15 @@ body {
 
 .ac-shell {
   padding: 12px 12px 18px;
+  width: 100%;
   max-width: 100%;
   min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.ac-shell main {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ac-loading {
@@ -806,6 +813,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ac-row {
@@ -817,6 +826,7 @@ body {
   border-radius: 7px;
   padding: 6px 8px;
   min-width: 0;
+  max-width: 100%;
 }
 
 .ac-row.paused {
@@ -927,10 +937,13 @@ body {
   border-radius: 7px;
   overflow: hidden;
   margin-bottom: 5px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .ac-bot-hdr {
   width: 100%;
+  min-width: 0;
   appearance: none;
   border: 0;
   background: transparent;
@@ -1058,12 +1071,15 @@ body {
   gap: 5px;
   font-size: 11px;
   color: var(--ac-fg);
+  min-width: 0;
 }
 
 .ac-subtask-name-txt {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
 .ac-subtask-meta {
@@ -1073,6 +1089,15 @@ body {
   align-items: center;
   gap: 5px;
   margin-top: 1px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ac-subtask-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .ac-st-dot {
@@ -1212,6 +1237,18 @@ body {
   text-decoration: underline;
 }
 
+.ac-wide-grid {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ac-wide-grid > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* Narrow sidebar safety (< 350px) */
 @media (max-width: 345px) {
   .ac-kpis {
@@ -1222,14 +1259,21 @@ body {
   }
 }
 
-/* Wide panel adaptation (>= 640px) */
+/* Medium panel comfortable padding (>= 640px) */
 @media (min-width: 640px) {
+  .ac-shell {
+    padding: 14px 16px 22px;
+  }
+}
+
+/* Wide two-column layout (>= 860px) with strict minmax(0, 1fr) track clamping */
+@media (min-width: 860px) {
   .ac-shell {
     padding: 16px 18px 24px;
   }
   .ac-wide-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 14px;
     align-items: start;
   }
