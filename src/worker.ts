@@ -1,7 +1,8 @@
 // Automation Control worker: local + paired remote Orca environment CLI enrichment
 // with graceful Host API fallback.
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
+import path from 'node:path'
 import type { JsonValue } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { WORKER_MESSAGES, type SupportedLocale, normalizeLocale } from './i18n.ts'
@@ -26,10 +27,17 @@ const LAST_SNAPSHOT_KEY = 'lastSnapshot'
 const SAFE_AUTOMATION_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{3,127}$/
 const SAFE_ENV_ID_RE = /^(?:relayed-wsl:)?[a-zA-Z0-9][a-zA-Z0-9._:@/-]{0,127}$/
 
-const FALLBACK_ORCA_PATHS = [
+const DARWIN_ORCA_PATHS = [
   '/usr/local/bin/orca',
   '/opt/homebrew/bin/orca',
+  '/Applications/Orca.app/Contents/Resources/bin/orca',
   '/Applications/Orca.app/Contents/Resources/cli/orca'
+]
+
+const LINUX_ORCA_PATHS = [
+  '/usr/local/bin/orca-ide',
+  '/usr/local/bin/orca',
+  '/opt/homebrew/bin/orca'
 ]
 
 interface CliEnvironmentRaw {
@@ -48,13 +56,135 @@ interface DiscoveredEnvironment {
   platform: string | null
 }
 
-export function resolveOrcaBinary(): string {
+interface WorkerSettings {
+  includeRemote: boolean
+  remoteTimeoutMs: number
+  cliPathOverride: string
+}
+
+function isRegularFile(filePath: string): boolean {
+  try {
+    return statSync(filePath).isFile()
+  } catch {
+    return false
+  }
+}
+
+function normalizeDirKey(dir: string): string {
+  return path.resolve(dir).replace(/[\\/]+$/, '').toLowerCase()
+}
+
+function looksLikeElectronAppDir(dir: string): boolean {
+  return (
+    isRegularFile(path.join(dir, 'resources', 'app.asar')) ||
+    isRegularFile(path.join(dir, 'resources', 'bin', 'orca.exe')) ||
+    isRegularFile(path.join(dir, 'resources', 'cli', 'orca.exe'))
+  )
+}
+
+/**
+ * Resolves the native Orca CLI binary (`orca.exe`) on Windows without ever
+ * accidentally matching the desktop Electron executable (`Orca.exe`) in the
+ * Orca install/working directory.
+ */
+export function findWindowsOrcaCli(
+  appDirs: readonly string[],
+  searchPath: string,
+  localAppData?: string
+): string | null {
+  const candidateAppDirs: string[] = []
+  const excludedDirKeys = new Set<string>()
+
+  const registerAppDir = (raw?: string | null) => {
+    const trimmed = raw?.trim().replace(/^"|"$/g, '')
+    if (!trimmed) return
+    const key = normalizeDirKey(trimmed)
+    if (excludedDirKeys.has(key)) return
+    excludedDirKeys.add(key)
+    candidateAppDirs.push(trimmed)
+  }
+
+  for (const dir of appDirs) registerAppDir(dir)
+  if (localAppData?.trim()) {
+    registerAppDir(path.join(localAppData.trim(), 'Programs', 'orca'))
+  }
+
+  // 1. Prefer the packaged native CLI bundled inside the Orca installation.
+  for (const appDir of candidateAppDirs) {
+    for (const rel of [
+      ['resources', 'bin', 'orca.exe'],
+      ['resources', 'cli', 'orca.exe']
+    ]) {
+      const candidate = path.join(appDir, ...rel)
+      if (isRegularFile(candidate)) return candidate
+    }
+  }
+
+  // 2. Scan absolute PATH entries, skipping relative entries and desktop app directories.
+  const seenPathKeys = new Set<string>()
+  for (const part of searchPath.split(';')) {
+    const dir = part.trim().replace(/^"|"$/g, '')
+    if (!dir) continue
+    const isAbsoluteWinOrPosix = path.isAbsolute(dir) || /^[a-zA-Z]:[\\/]/.test(dir)
+    if (!isAbsoluteWinOrPosix) continue
+    const key = normalizeDirKey(dir)
+    if (seenPathKeys.has(key) || excludedDirKeys.has(key)) continue
+    seenPathKeys.add(key)
+
+    // Guard against another Electron Orca desktop directory that happens to be on PATH.
+    if (looksLikeElectronAppDir(dir)) continue
+
+    const exe = path.join(dir, 'orca.exe')
+    if (isRegularFile(exe)) return exe
+  }
+
+  return null
+}
+
+export function resolveOrcaBinary(customPath?: string): string | null {
+  const override = customPath?.trim()
+  if (override) return override
+
   const fromEnv = process.env.ORCA_CLI_COMMAND?.trim()
   if (fromEnv) return fromEnv
-  for (const candidate of FALLBACK_ORCA_PATHS) {
+
+  if (process.platform === 'win32') {
+    const appDirs: string[] = []
+    if (process.versions?.bun && process.connected && process.env.ORCA_USER_DATA_PATH) {
+      appDirs.push(process.cwd())
+    }
+    if (process.execPath) {
+      appDirs.push(path.dirname(process.execPath))
+    }
+    appDirs.push(process.cwd())
+    return findWindowsOrcaCli(appDirs, process.env.PATH ?? '', process.env.LOCALAPPDATA)
+  }
+
+  const candidates = process.platform === 'linux' ? LINUX_ORCA_PATHS : DARWIN_ORCA_PATHS
+  for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate
   }
   return 'orca'
+}
+
+export function buildCliChildEnv(
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv }
+  // Never leak Electron's Node-mode flag into child Orca CLI processes.
+  delete env.ELECTRON_RUN_AS_NODE
+
+  if (platform === 'darwin' || platform === 'linux') {
+    const currentPath = env.PATH ?? ''
+    const extraPath =
+      platform === 'darwin'
+        ? '/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin'
+        : '/usr/local/bin:/usr/bin:/bin'
+    env.PATH = currentPath ? `${currentPath}:${extraPath}` : extraPath
+  }
+
+  return env
 }
 
 export function isValidAutomationId(id: unknown): id is string {
@@ -73,14 +203,25 @@ export function isValidEnvironmentId(id: unknown): id is string {
 function execOrcaJson(
   args: readonly string[],
   timeoutMs = CLI_TIMEOUT_MS,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  cliPathOverride?: string
 ): Promise<unknown> {
-  const binary = resolveOrcaBinary()
+  const binary = resolveOrcaBinary(cliPathOverride)
+  if (!binary) {
+    return Promise.reject(
+      new Error(
+        'Orca CLI binary not found (expected resources\\bin\\orca.exe on Windows; configure orcaCliPath in settings if installed elsewhere)'
+      )
+    )
+  }
+
   return new Promise((resolve, reject) => {
     execFile(
       binary,
       args,
       {
+        env: buildCliChildEnv(),
+        windowsHide: true,
         timeout: timeoutMs,
         maxBuffer: MAX_CLI_BUFFER,
         encoding: 'utf8',
@@ -140,24 +281,27 @@ async function resolveWorkerLocale(
   return 'en'
 }
 
-async function resolveRemoteSettings(
-  orca: OrcaWorkerApi
-): Promise<{ includeRemote: boolean; remoteTimeoutMs: number }> {
+async function resolveWorkerSettings(orca: OrcaWorkerApi): Promise<WorkerSettings> {
   let includeRemote = true
   let remoteTimeoutMs = DEFAULT_REMOTE_TIMEOUT_MS
+  let cliPathOverride = ''
   try {
-    const [incVal, timeoutVal] = await Promise.all([
+    const [incVal, timeoutVal, cliPathVal] = await Promise.all([
       orca.settings.get('includeRemoteEnvironments').catch(() => true),
-      orca.settings.get('remoteTimeoutSeconds').catch(() => 8)
+      orca.settings.get('remoteTimeoutSeconds').catch(() => 8),
+      orca.settings.get('orcaCliPath').catch(() => '')
     ])
     if (typeof incVal === 'boolean') includeRemote = incVal
     if (typeof timeoutVal === 'number' && Number.isFinite(timeoutVal)) {
       remoteTimeoutMs = Math.max(3, Math.min(30, Math.round(timeoutVal))) * 1000
     }
+    if (typeof cliPathVal === 'string') {
+      cliPathOverride = cliPathVal.trim()
+    }
   } catch {
     // Use defaults if settings are unavailable
   }
-  return { includeRemote, remoteTimeoutMs }
+  return { includeRemote, remoteTimeoutMs, cliPathOverride }
 }
 
 function envArgsFor(envId: string): string[] {
@@ -168,13 +312,14 @@ async function fetchSingleEnvironmentViaCli(
   env: DiscoveredEnvironment,
   hosts: CliHostRaw[],
   timeoutMs: number,
+  cliPathOverride: string,
   signal?: AbortSignal
 ): Promise<EnvironmentRawInput> {
   const suffix = [...envArgsFor(env.id), '--json']
   const [autosRes, botsRes, runsRes] = await Promise.allSettled([
-    execOrcaJson(['automations', 'list', ...suffix], timeoutMs, signal),
-    execOrcaJson(['bot', 'list', ...suffix], timeoutMs, signal),
-    execOrcaJson(['automations', 'runs', '--limit', '100', ...suffix], timeoutMs, signal)
+    execOrcaJson(['automations', 'list', ...suffix], timeoutMs, signal, cliPathOverride),
+    execOrcaJson(['bot', 'list', ...suffix], timeoutMs, signal, cliPathOverride),
+    execOrcaJson(['automations', 'runs', '--limit', '100', ...suffix], timeoutMs, signal, cliPathOverride)
   ])
 
   if (autosRes.status === 'rejected') {
@@ -287,14 +432,15 @@ function discoverEnvironmentsFromCli(
 
 async function fetchViaCli(
   locale: SupportedLocale,
-  includeRemote: boolean,
-  remoteTimeoutMs: number,
+  settings: WorkerSettings,
   signal?: AbortSignal
 ): Promise<SnapshotData> {
+  const { includeRemote, remoteTimeoutMs, cliPathOverride } = settings
+
   const [hostListRes, envListRes] = await Promise.allSettled([
-    execOrcaJson(['host', 'list', '--include-wsl', '--json'], CLI_TIMEOUT_MS, signal),
+    execOrcaJson(['host', 'list', '--include-wsl', '--json'], CLI_TIMEOUT_MS, signal, cliPathOverride),
     includeRemote
-      ? execOrcaJson(['environment', 'list', '--json'], CLI_TIMEOUT_MS, signal)
+      ? execOrcaJson(['environment', 'list', '--json'], CLI_TIMEOUT_MS, signal, cliPathOverride)
       : Promise.resolve({ environments: [] })
   ])
 
@@ -308,9 +454,15 @@ async function fetchViaCli(
   const { localEnv, remoteEnvs } = discoverEnvironmentsFromCli(hosts, savedEnvs, includeRemote)
 
   // Always fetch local; fetch discovered remote environments concurrently with independent timeouts
-  const localPromise = fetchSingleEnvironmentViaCli(localEnv, hosts, CLI_TIMEOUT_MS, signal)
+  const localPromise = fetchSingleEnvironmentViaCli(
+    localEnv,
+    hosts,
+    CLI_TIMEOUT_MS,
+    cliPathOverride,
+    signal
+  )
   const remotePromises = remoteEnvs.map((env) =>
-    fetchSingleEnvironmentViaCli(env, [], remoteTimeoutMs, signal)
+    fetchSingleEnvironmentViaCli(env, [], remoteTimeoutMs, cliPathOverride, signal)
   )
 
   const [localData, ...remoteResults] = await Promise.all([
@@ -381,14 +533,14 @@ async function collectSnapshot(
   locale: SupportedLocale,
   signal?: AbortSignal
 ): Promise<SnapshotData> {
-  const { includeRemote, remoteTimeoutMs } = await resolveRemoteSettings(orca)
+  const settings = await resolveWorkerSettings(orca)
   let snapshot: SnapshotData
   try {
-    snapshot = await fetchViaCli(locale, includeRemote, remoteTimeoutMs, signal)
+    snapshot = await fetchViaCli(locale, settings, signal)
   } catch (cliError) {
     const reason = cliError instanceof Error ? cliError.message : String(cliError)
     orca.log(`CLI enrichment unavailable, falling back to Host API: ${reason}`)
-    snapshot = await fetchViaHostApi(orca, reason, locale, includeRemote, signal)
+    snapshot = await fetchViaHostApi(orca, reason, locale, settings.includeRemote, signal)
   }
 
   // Persist a compact cache so the panel can paint immediately on next cold open.
@@ -404,6 +556,7 @@ async function collectSnapshot(
 async function executeRunNow(
   input: RunNowInput,
   locale: SupportedLocale,
+  cliPathOverride: string,
   signal?: AbortSignal
 ): Promise<RunNowOutput> {
   const msg = WORKER_MESSAGES[locale]
@@ -426,7 +579,7 @@ async function executeRunNow(
 
   try {
     const args = ['automations', 'run', input.automationId, ...envArgsFor(envId), '--json']
-    const payload = await execOrcaJson(args, RUN_NOW_TIMEOUT_MS, signal)
+    const payload = await execOrcaJson(args, RUN_NOW_TIMEOUT_MS, signal, cliPathOverride)
     let runId: string | undefined
     if (payload && typeof payload === 'object') {
       const res = (payload as { result?: Record<string, unknown> }).result
@@ -457,8 +610,11 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   orca.panels.handle('runNow', async (input, { signal }) => {
-    const locale = await resolveWorkerLocale(orca, input?.locale)
-    const result = await executeRunNow(input, locale, signal)
+    const [locale, settings] = await Promise.all([
+      resolveWorkerLocale(orca, input?.locale),
+      resolveWorkerSettings(orca)
+    ])
+    const result = await executeRunNow(input, locale, settings.cliPathOverride, signal)
     orca.log(
       `runNow ${input?.automationId ?? 'unknown'}@${input?.environmentId ?? 'local'}: ${result.ok ? 'ok' : result.error}`
     )

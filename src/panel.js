@@ -1636,7 +1636,11 @@ async function bootstrap() {
             }
           })
           .catch(() => {})
-      } else if (key === 'includeRemoteEnvironments' || key === 'remoteTimeoutSeconds') {
+      } else if (
+        key === 'includeRemoteEnvironments' ||
+        key === 'remoteTimeoutSeconds' ||
+        key === 'orcaCliPath'
+      ) {
         void fetchSnapshot(true)
       }
     })

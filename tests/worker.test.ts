@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, assert, describe, mockHost, mountWorker, test } from 'orca/testing'
@@ -255,6 +255,69 @@ describe('worker', () => {
     assert.equal(main.isValidEnvironmentId('--bad'), false)
     assert.equal(main.isValidEnvironmentId('../bad'), false)
 
+    assert.deepEqual(worker.refusals, [])
+    await worker.deactivate()
+  })
+
+  test('Windows CLI resolution prefers resources/bin/orca.exe and never picks desktop Orca.exe', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'ac-win-cli-'))
+    tempDirs.push(root)
+
+    const appDir = path.join(root, 'Programs', 'orca')
+    const binDir = path.join(appDir, 'resources', 'bin')
+    const otherBin = path.join(root, 'custom-bin')
+    const anotherAppDir = path.join(root, 'AltOrca')
+    mkdirSync(binDir, { recursive: true })
+    mkdirSync(otherBin, { recursive: true })
+    mkdirSync(path.join(anotherAppDir, 'resources'), { recursive: true })
+
+    // Desktop Electron executable lives directly in appDir and anotherAppDir
+    writeFileSync(path.join(appDir, 'orca.exe'), 'desktop-electron-app')
+    writeFileSync(path.join(anotherAppDir, 'orca.exe'), 'alt-desktop-electron-app')
+    writeFileSync(path.join(anotherAppDir, 'resources', 'app.asar'), 'asar')
+
+    const searchPath = `.;${appDir};"${anotherAppDir}";"${otherBin}"`
+
+    // Neither appDir nor anotherAppDir should ever be returned
+    assert.equal(main.findWindowsOrcaCli([appDir], searchPath), null)
+
+    // Safe non-app-dir PATH entry is found when packaged CLI is absent
+    const otherExe = path.join(otherBin, 'orca.exe')
+    writeFileSync(otherExe, 'native-cli-in-path')
+    assert.equal(main.findWindowsOrcaCli([appDir], searchPath), otherExe)
+
+    // Packaged resources/bin/orca.exe takes highest priority
+    const packagedExe = path.join(binDir, 'orca.exe')
+    writeFileSync(packagedExe, 'packaged-native-cli')
+    assert.equal(main.findWindowsOrcaCli([appDir], searchPath), packagedExe)
+
+    // LOCALAPPDATA fallback discovers %LOCALAPPDATA%\Programs\orca\resources\bin\orca.exe
+    assert.equal(main.findWindowsOrcaCli([], '', root), packagedExe)
+  })
+
+  test('strips ELECTRON_RUN_AS_NODE from child CLI env and supports orcaCliPath setting override', async () => {
+    const cleanEnv = main.buildCliChildEnv(
+      { PATH: '/custom/bin', ELECTRON_RUN_AS_NODE: '1', HOME: '/tmp/home' },
+      'win32'
+    )
+    assert.equal(cleanEnv.ELECTRON_RUN_AS_NODE, undefined)
+    assert.equal(cleanEnv.PATH, '/custom/bin')
+
+    // Verify setting `orcaCliPath` overrides broken ORCA_CLI_COMMAND
+    process.env.ORCA_CLI_COMMAND = '/nonexistent/broken-orca'
+    const mockCli = createMockCliExecutable()
+    const host = mockHost({
+      settings: {
+        orcaCliPath: mockCli,
+        includeRemoteEnvironments: true,
+        remoteTimeoutSeconds: 8
+      }
+    })
+    const worker = await mountWorker(main, { host })
+    const snap = (await worker.request('snapshot', { force: true, locale: 'en' })) as SnapshotData
+
+    assert.equal(snap.source, 'cli-enriched')
+    assert.equal(snap.environments.length, 3)
     assert.deepEqual(worker.refusals, [])
     await worker.deactivate()
   })

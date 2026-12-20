@@ -152,6 +152,7 @@ Change the override anytime under **Orca → Settings → Plugins → Automation
 | `remoteTimeoutSeconds` | `integer` (`3`–`30`) | `8` | Per-machine timeout when querying remote Orca environments. |
 | `refreshIntervalSeconds` | `integer` (`15`–`600`) | `60` | Auto-refresh interval in seconds. |
 | `showPausedByDefault` | `boolean` | `false` | Open the panel directly on the **Paused** filter tab. |
+| `orcaCliPath` | `string` | `""` | Optional custom path to the native Orca CLI executable (leave empty for automatic macOS / Windows / Linux detection). |
 
 ### Command Palette
 

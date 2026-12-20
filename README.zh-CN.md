@@ -152,6 +152,7 @@ Automation Control 内置 **8 种语言**，默认采用 **Auto（自动跟随 O
 | `remoteTimeoutSeconds` | `integer`（`3`–`30`） | `8` | 单个远程 Orca 环境的拉取超时秒数，超时或离线不会影响本机数据。 |
 | `refreshIntervalSeconds` | `integer`（`15`–`600`） | `60` | 自动刷新快照的间隔秒数。 |
 | `showPausedByDefault` | `boolean` | `false` | 打开面板时默认切换到「暂停」标签页。 |
+| `orcaCliPath` | `string` | `""` | 可选的原生 Orca CLI 路径（留空即在 macOS / Windows / Linux 上自动检测）。 |
 
 ### 命令面板
 
