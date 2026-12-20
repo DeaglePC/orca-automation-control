@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Automation Control for Orca">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1019" />
+      <stop offset="55%" stop-color="#111722" />
+      <stop offset="100%" stop-color="#15131f" />
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="18%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowOrange" cx="84%" cy="74%" r="42%">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="barAccent" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+    <linearGradient id="barPeak" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+    <linearGradient id="iconBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f2533" />
+      <stop offset="100%" stop-color="#10131a" />
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="52%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#f97316" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="22" fill="url(#bg)" />
+  <rect width="1200" height="320" rx="22" fill="url(#glowCyan)" />
+  <rect width="1200" height="320" rx="22" fill="url(#glowOrange)" />
+  <rect x="1" y="1" width="1198" height="318" rx="21" fill="none" stroke="#263042" stroke-width="1.5" />
+
+  <!-- Subtle precision grid -->
+  <g stroke="#1e2736" stroke-width="1" opacity="0.55">
+    <line x1="60" y1="74" x2="1140" y2="74" stroke-dasharray="4 6" />
+    <line x1="60" y1="246" x2="1140" y2="246" stroke-dasharray="4 6" />
+  </g>
+
+  <!-- Left App Icon -->
+  <g transform="translate(64, 98)">
+    <rect width="124" height="124" rx="28" fill="url(#iconBg)" stroke="#334155" stroke-width="2" />
+    <!-- Mini density bars inside icon -->
+    <rect x="22" y="74" width="11" height="24" rx="3.5" fill="#2d4a6e" />
+    <rect x="38" y="58" width="11" height="40" rx="3.5" fill="#3b82f6" />
+    <rect x="54" y="34" width="11" height="64" rx="3.5" fill="url(#barPeak)" />
+    <rect x="70" y="48" width="11" height="50" rx="3.5" fill="url(#barAccent)" />
+    <rect x="86" y="64" width="11" height="34" rx="3.5" fill="#10b981" />
+    <!-- Precision pulse dot -->
+    <circle cx="91.5" cy="34" r="7" fill="#22d3ee" />
+    <circle cx="91.5" cy="34" r="13" fill="#22d3ee" opacity="0.22" />
+  </g>
+
+  <!-- Title & Copy -->
+  <g transform="translate(216, 126)">
+    <text x="0" y="22" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif" font-size="44" font-weight="700" fill="#f8fafc" letter-spacing="-0.8">Automation Control</text>
+    <text x="2" y="62" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif" font-size="19" fill="#94a3b8">24h trigger heatmap · Same-minute collision radar · Bot fleet observability for Orca</text>
+
+    <!-- Feature pills -->
+    <g transform="translate(0, 82)" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="12.5" font-weight="600">
+      <rect x="0" y="0" width="136" height="28" rx="7" fill="#122836" stroke="#1e4d63" />
+      <text x="14" y="18.5" fill="#67e8f9">24h Heatmap</text>
+
+      <rect x="148" y="0" width="154" height="28" rx="7" fill="#2c1d0f" stroke="#5f3b15" />
+      <text x="162" y="18.5" fill="#fbbf24">Collision Radar</text>
+
+      <rect x="314" y="0" width="134" height="28" rx="7" fill="#0f2920" stroke="#1b5441" />
+      <text x="328" y="18.5" fill="#34d399">Safe Run Now</text>
+
+      <rect x="460" y="0" width="126" height="28" rx="7" fill="#211834" stroke="#42306b" />
+      <text x="474" y="18.5" fill="#d8b4fe">8 Languages</text>
+    </g>
+  </g>
+
+  <!-- Right 24h Heatmap Visual Motif -->
+  <g transform="translate(866, 92)">
+    <rect width="272" height="136" rx="14" fill="#0d1118" stroke="#222a38" stroke-width="1.5" />
+    <text x="16" y="25" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="10.5" fill="#8b93a2" letter-spacing="0.4">24H TRIGGER DENSITY</text>
+    <text x="256" y="25" text-anchor="end" font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="10.5" fill="#fbbf24" font-weight="600">PEAK 7/H</text>
+
+    <!-- 16 stylized bars -->
+    <g transform="translate(16, 40)">
+      <rect x="0" y="54" width="10" height="14" rx="2.5" fill="#252b37" />
+      <rect x="15" y="48" width="10" height="20" rx="2.5" fill="#2d4a6e" />
+      <rect x="30" y="58" width="10" height="10" rx="2.5" fill="#252b37" />
+      <rect x="45" y="38" width="10" height="30" rx="2.5" fill="#3b82f6" />
+      <rect x="60" y="8" width="10" height="60" rx="2.5" fill="url(#barPeak)" />
+      <rect x="75" y="24" width="10" height="44" rx="2.5" fill="#f59e0b" />
+      <rect x="90" y="34" width="10" height="34" rx="2.5" fill="#3b82f6" />
+      <rect x="105" y="20" width="10" height="48" rx="2.5" fill="url(#barAccent)" />
+      <rect x="120" y="40" width="10" height="28" rx="2.5" fill="#3b82f6" />
+      <rect x="135" y="30" width="10" height="38" rx="2.5" fill="#3b82f6" />
+      <rect x="150" y="16" width="10" height="52" rx="2.5" fill="#f59e0b" />
+      <rect x="165" y="36" width="10" height="32" rx="2.5" fill="#3b82f6" />
+      <rect x="180" y="44" width="10" height="24" rx="2.5" fill="#2d4a6e" />
+      <rect x="195" y="28" width="10" height="40" rx="2.5" fill="#3b82f6" />
+      <rect x="210" y="48" width="10" height="20" rx="2.5" fill="#2d4a6e" />
+      <rect x="225" y="56" width="10" height="12" rx="2.5" fill="#252b37" />
+      <!-- Active hour indicator -->
+      <circle cx="110" cy="74" r="3" fill="#22d3ee" />
+    </g>
+
+    <g font-family="'SF Mono', ui-monospace, Menlo, monospace" font-size="9.5" fill="#646d7d">
+      <text x="16" y="126">00h</text>
+      <text x="74" y="126">06h</text>
+      <text x="132" y="126">12h</text>
+      <text x="190" y="126">18h</text>
+      <text x="256" y="126" text-anchor="end">23h</text>
+    </g>
+  </g>
+</svg>

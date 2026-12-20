@@ -152,25 +152,49 @@ describe('getTodayTriggers', () => {
 })
 
 describe('formatHumanSchedule & helpers', () => {
-  test('formats concise Chinese schedule descriptions', () => {
-    assert.equal(formatHumanSchedule({ rrule: '10,40 8-23 * * *' }), '08:10–23:40 每30分')
-    assert.equal(formatHumanSchedule({ rrule: '25 8-23 * * *' }), '08:25–23:25 每小时')
-    assert.equal(formatHumanSchedule({ rrule: '0 */4 * * *' }), '每 4 小时整点')
-    assert.equal(formatHumanSchedule({ rrule: '30 9,21 * * *' }), '每日 09:30 / 21:30')
-    assert.equal(formatHumanSchedule({ rrule: '0 10 * * 1,4' }), '每周一/四 10:00')
-    assert.equal(formatHumanSchedule({ rrule: '0 1 * * 5' }), '每周五 01:00')
-    assert.equal(formatHumanSchedule({ rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=15' }), '每日 09:15')
+  test('formats concise English and Chinese schedule descriptions', () => {
+    // English (default)
+    assert.equal(formatHumanSchedule({ rrule: '10,40 8-23 * * *' }, 'Asia/Shanghai', 'en'), '08:10–23:40 every 30m')
+    assert.equal(formatHumanSchedule({ rrule: '25 8-23 * * *' }, 'Asia/Shanghai', 'en'), '08:25–23:25 hourly')
+    assert.equal(formatHumanSchedule({ rrule: '0 */4 * * *' }, 'Asia/Shanghai', 'en'), 'Every 4h')
+    assert.equal(formatHumanSchedule({ rrule: '30 9,21 * * *' }, 'Asia/Shanghai', 'en'), 'Daily 09:30 / 21:30')
+    assert.equal(formatHumanSchedule({ rrule: '0 10 * * 1,4' }, 'Asia/Shanghai', 'en'), 'Mon/Thu 10:00')
+    assert.equal(formatHumanSchedule({ rrule: '0 1 * * 5' }, 'Asia/Shanghai', 'en'), 'Fri 01:00')
     assert.equal(
-      formatHumanSchedule({ rrule: 'FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0' }),
+      formatHumanSchedule({
+        once: { by: Date.parse('2026-12-19T16:00:00+08:00') },
+        timezone: 'Asia/Shanghai'
+      }, 'Asia/Shanghai', 'en'),
+      'Once · 12-19 16:00'
+    )
+
+    // Simplified Chinese
+    assert.equal(formatHumanSchedule({ rrule: '10,40 8-23 * * *' }, 'Asia/Shanghai', 'zh-CN'), '08:10–23:40 每30分')
+    assert.equal(formatHumanSchedule({ rrule: '25 8-23 * * *' }, 'Asia/Shanghai', 'zh-CN'), '08:25–23:25 每小时')
+    assert.equal(formatHumanSchedule({ rrule: '0 */4 * * *' }, 'Asia/Shanghai', 'zh-CN'), '每 4 小时整点')
+    assert.equal(formatHumanSchedule({ rrule: '30 9,21 * * *' }, 'Asia/Shanghai', 'zh-CN'), '每日 09:30 / 21:30')
+    assert.equal(formatHumanSchedule({ rrule: '0 10 * * 1,4' }, 'Asia/Shanghai', 'zh-CN'), '每周一/四 10:00')
+    assert.equal(formatHumanSchedule({ rrule: '0 1 * * 5' }, 'Asia/Shanghai', 'zh-CN'), '每周五 01:00')
+    assert.equal(formatHumanSchedule({ rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=15' }, 'Asia/Shanghai', 'zh-CN'), '每日 09:15')
+    assert.equal(
+      formatHumanSchedule({ rrule: 'FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0' }, 'Asia/Shanghai', 'zh-CN'),
       '每周一/四 10:00'
     )
     assert.equal(
       formatHumanSchedule({
         once: { by: Date.parse('2026-12-19T16:00:00+08:00') },
         timezone: 'Asia/Shanghai'
-      }),
+      }, 'Asia/Shanghai', 'zh-CN'),
       '一次性 · 12-19 16:00'
     )
+
+    // Japanese, Korean, German, French, Spanish, Traditional Chinese
+    assert.equal(formatHumanSchedule({ rrule: '30 9 * * *' }, 'Asia/Tokyo', 'ja'), '毎日 09:30')
+    assert.equal(formatHumanSchedule({ rrule: '30 9 * * *' }, 'Asia/Seoul', 'ko'), '매일 09:30')
+    assert.equal(formatHumanSchedule({ rrule: '30 9 * * *' }, 'Europe/Berlin', 'de'), 'Täglich 09:30')
+    assert.equal(formatHumanSchedule({ rrule: '30 9 * * *' }, 'Europe/Paris', 'fr'), 'Quotidien 09:30')
+    assert.equal(formatHumanSchedule({ rrule: '30 9 * * *' }, 'Europe/Madrid', 'es'), 'Diario 09:30')
+    assert.equal(formatHumanSchedule({ rrule: '0 10 * * 1,4' }, 'Asia/Taipei', 'zh-TW'), '每週一/四 10:00')
   })
 
   test('formats timestamps, countdowns, and computes missing nextRunAt', () => {
@@ -178,7 +202,8 @@ describe('formatHumanSchedule & helpers', () => {
     assert.equal(formatRelativeCountdown(SAT_1300_SH + 10 * 60_000, SAT_1300_SH), '+10m')
     assert.equal(formatRelativeCountdown(SAT_1300_SH + 135 * 60_000, SAT_1300_SH), '+2h15m')
     assert.equal(formatRelativeCountdown(SAT_1300_SH + 26 * 3600_000, SAT_1300_SH), '+1d')
-    assert.equal(formatRelativeCountdown(SAT_1300_SH, SAT_1300_SH), '即将')
+    assert.equal(formatRelativeCountdown(SAT_1300_SH, SAT_1300_SH, 'en'), 'Now')
+    assert.equal(formatRelativeCountdown(SAT_1300_SH, SAT_1300_SH, 'zh-CN'), '即将')
 
     const nextTs = computeNextRunTs(
       { enabled: true, rrule: '0 15,18 * * *', timezone: 'Asia/Shanghai', nextRunAt: null },

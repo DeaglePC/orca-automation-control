@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { JsonValue } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { WORKER_MESSAGES, type SupportedLocale, normalizeLocale } from './i18n.ts'
 import type { RunNowInput, RunNowOutput, SnapshotData } from './protocol.ts'
 import {
   type CliAutomationRaw,
@@ -91,7 +92,25 @@ function unwrapArray<T>(payload: unknown, key: string): T[] {
   return []
 }
 
-async function fetchViaCli(signal?: AbortSignal): Promise<SnapshotData> {
+async function resolveWorkerLocale(
+  orca: OrcaWorkerApi,
+  requested?: string
+): Promise<SupportedLocale> {
+  if (requested && requested !== 'auto') {
+    return normalizeLocale(requested)
+  }
+  try {
+    const setting = await orca.settings.get('language')
+    if (typeof setting === 'string' && setting && setting !== 'auto') {
+      return normalizeLocale(setting)
+    }
+  } catch {
+    // Ignore settings lookup errors and fall back to English
+  }
+  return 'en'
+}
+
+async function fetchViaCli(locale: SupportedLocale, signal?: AbortSignal): Promise<SnapshotData> {
   const [autosRes, botsRes, runsRes] = await Promise.allSettled([
     execOrcaJson(['automations', 'list', '--json'], CLI_TIMEOUT_MS, signal),
     execOrcaJson(['bot', 'list', '--json'], CLI_TIMEOUT_MS, signal),
@@ -113,13 +132,15 @@ async function fetchViaCli(signal?: AbortSignal): Promise<SnapshotData> {
     bots,
     runs,
     source: 'cli-enriched',
-    nowMs: Date.now()
+    nowMs: Date.now(),
+    locale
   })
 }
 
 async function fetchViaHostApi(
   orca: OrcaWorkerApi,
   fallbackReason: string,
+  locale: SupportedLocale,
   signal?: AbortSignal
 ): Promise<SnapshotData> {
   const res = await orca.host.call('automation.list', {}, signal ? { signal } : undefined)
@@ -131,18 +152,23 @@ async function fetchViaHostApi(
     runs: [],
     source: 'host-api',
     fallbackReason,
-    nowMs: Date.now()
+    nowMs: Date.now(),
+    locale
   })
 }
 
-async function collectSnapshot(orca: OrcaWorkerApi, signal?: AbortSignal): Promise<SnapshotData> {
+async function collectSnapshot(
+  orca: OrcaWorkerApi,
+  locale: SupportedLocale,
+  signal?: AbortSignal
+): Promise<SnapshotData> {
   let snapshot: SnapshotData
   try {
-    snapshot = await fetchViaCli(signal)
+    snapshot = await fetchViaCli(locale, signal)
   } catch (cliError) {
     const reason = cliError instanceof Error ? cliError.message : String(cliError)
     orca.log(`CLI enrichment unavailable, falling back to Host API: ${reason}`)
-    snapshot = await fetchViaHostApi(orca, reason, signal)
+    snapshot = await fetchViaHostApi(orca, reason, locale, signal)
   }
 
   // Persist a compact cache so the panel can paint immediately on next cold open.
@@ -155,11 +181,16 @@ async function collectSnapshot(orca: OrcaWorkerApi, signal?: AbortSignal): Promi
   return snapshot
 }
 
-async function executeRunNow(input: RunNowInput, signal?: AbortSignal): Promise<RunNowOutput> {
+async function executeRunNow(
+  input: RunNowInput,
+  locale: SupportedLocale,
+  signal?: AbortSignal
+): Promise<RunNowOutput> {
+  const msg = WORKER_MESSAGES[locale]
   if (!input || !isValidAutomationId(input.automationId)) {
     return {
       ok: false,
-      message: '无效的自动化任务 ID',
+      message: msg.invalidAutomationId,
       error: 'invalid_automation_id'
     }
   }
@@ -180,34 +211,42 @@ async function executeRunNow(input: RunNowInput, signal?: AbortSignal): Promise<
     }
     return {
       ok: true,
-      message: runId ? `已触发执行 (${runId.slice(0, 8)})` : '已触发执行',
+      message: msg.triggered(runId),
       ...(runId ? { runId } : {})
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
+    const detail = err instanceof Error ? err.message : String(err)
     return {
       ok: false,
-      message: `触发失败：${msg}`,
-      error: msg
+      message: msg.triggerFailed(detail),
+      error: detail
     }
   }
 }
 
 export default function activate(orca: OrcaWorkerApi): void {
-  orca.panels.handle('snapshot', async (_input, { signal }) => {
-    return collectSnapshot(orca, signal)
+  orca.panels.handle('snapshot', async (input, { signal }) => {
+    const locale = await resolveWorkerLocale(orca, input?.locale)
+    return collectSnapshot(orca, locale, signal)
   })
 
   orca.panels.handle('runNow', async (input, { signal }) => {
-    const result = await executeRunNow(input, signal)
+    const locale = await resolveWorkerLocale(orca, input?.locale)
+    const result = await executeRunNow(input, locale, signal)
     orca.log(`runNow ${input?.automationId ?? 'unknown'}: ${result.ok ? 'ok' : result.error}`)
     return result
   })
 
   orca.commands.register('automation-control.refresh', async () => {
-    const snapshot = await collectSnapshot(orca)
+    const locale = await resolveWorkerLocale(orca)
+    const snapshot = await collectSnapshot(orca, locale)
     orca.panels.post('snapshot.updated', snapshot)
     const { enabledCount, totalCount, todayTriggerCount } = snapshot.summary
-    return `Automation Control 已刷新：${enabledCount}/${totalCount} 启用 · 今日 ${todayTriggerCount} 次触发 (${snapshot.source})`
+    return WORKER_MESSAGES[locale].refreshed(
+      enabledCount,
+      totalCount,
+      todayTriggerCount,
+      snapshot.source
+    )
   })
 }

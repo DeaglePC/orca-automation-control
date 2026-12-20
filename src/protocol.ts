@@ -104,10 +104,12 @@ export type SnapshotData = {
 
 export type SnapshotRequestInput = {
   force?: boolean
+  locale?: string
 }
 
 export type RunNowInput = {
   automationId: string
+  locale?: string
 }
 
 export type RunNowOutput = {

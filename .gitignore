@@ -1,4 +1,4 @@
 .orca/
-node_modules/
 .DS_Store
-*.png
+node_modules/
+*.log

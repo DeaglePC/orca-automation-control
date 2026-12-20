@@ -1,5 +1,6 @@
 // Data normalization & snapshot builder for both CLI-enriched and Host API fallback paths.
 
+import { SCHEDULE_STRINGS, type SupportedLocale, normalizeLocale } from './i18n.ts'
 import type {
   AutomationItem,
   AutomationKind,
@@ -78,6 +79,7 @@ export interface BuildSnapshotInput {
   fallbackReason?: string
   nowMs?: number
   timezone?: string
+  locale?: SupportedLocale | string
 }
 
 const ACTIVE_RUN_STATUSES = new Set(['dispatched', 'running', 'queued'])
@@ -157,6 +159,7 @@ export function normalizeHostApiAutomations(
 
 export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
   const nowMs = input.nowMs ?? Date.now()
+  const locale = normalizeLocale(input.locale)
   const inferredTz =
     input.timezone ??
     input.automations.find((a) => a.timezone && a.timezone.trim())?.timezone ??
@@ -213,7 +216,7 @@ export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
     const todaySlots = raw.enabled ? getTodayTriggers(scheduleInput, nowMs, timezone) : []
     const nextTs = computeNextRunTs(scheduleInput, nowMs, timezone)
     const nextLabel = formatMonthDayTime(nextTs, timezone)
-    const scheduleHuman = formatHumanSchedule(scheduleInput, timezone)
+    const scheduleHuman = formatHumanSchedule(scheduleInput, timezone, locale)
 
     const autoRuns = runsByAutoId.get(raw.id) ?? []
     const recentRunStatuses: RunStatus[] = autoRuns.slice(0, 8).map((r) => r.status)
@@ -227,7 +230,7 @@ export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
 
     const item: AutomationItem = {
       id: raw.id,
-      name: raw.name || '未命名任务',
+      name: raw.name || SCHEDULE_STRINGS[locale].untitled,
       bot,
       botId,
       agent: raw.agentId ?? raw.agent ?? null,

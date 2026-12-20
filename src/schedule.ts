@@ -1,5 +1,6 @@
-// Pure schedule parsing, timezone conversion, and concise Chinese frequency formatting
+// Pure schedule parsing, timezone conversion, and localized frequency formatting
 // for Orca automations (5-field cron, iCal RRULE, and one-shot `once.by`).
+import { SCHEDULE_STRINGS, type SupportedLocale, normalizeLocale } from './i18n.ts'
 
 export interface ScheduleInput {
   enabled?: boolean
@@ -28,7 +29,13 @@ export interface ZonedParts {
   weekday: number
 }
 
-export const DEFAULT_TIMEZONE = 'Asia/Shanghai'
+export const DEFAULT_TIMEZONE = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  } catch {
+    return 'UTC'
+  }
+})()
 
 const WEEKDAY_MAP: Record<string, number> = {
   Sun: 0,
@@ -59,8 +66,6 @@ const RRULE_BYDAY_MAP: Record<string, number> = {
   FR: 5,
   SA: 6
 }
-
-const ZH_DOW = ['日', '一', '二', '三', '四', '五', '六']
 
 const dtfCache = new Map<string, Intl.DateTimeFormat>()
 
@@ -166,8 +171,13 @@ export function formatMonthDayTime(epochMs: number | null | undefined, timeZone 
   return `${pad2(p.month)}-${pad2(p.day)} ${pad2(p.hour)}:${pad2(p.minute)}`
 }
 
-export function formatRelativeCountdown(targetMs: number | null | undefined, nowMs: number): string {
+export function formatRelativeCountdown(
+  targetMs: number | null | undefined,
+  nowMs: number,
+  locale: SupportedLocale | string = 'en'
+): string {
   if (typeof targetMs !== 'number' || !Number.isFinite(targetMs)) return '--'
+  const lang = normalizeLocale(locale)
   const diffMin = Math.round((targetMs - nowMs) / 60_000)
   if (diffMin <= -5) {
     const pastMin = Math.abs(diffMin)
@@ -176,7 +186,7 @@ export function formatRelativeCountdown(targetMs: number | null | undefined, now
     if (ph < 24) return `-${ph}h`
     return `-${Math.floor(ph / 24)}d`
   }
-  if (diffMin <= 0) return '即将'
+  if (diffMin <= 0) return SCHEDULE_STRINGS[lang].soon
   if (diffMin < 60) return `+${diffMin}m`
   const h = Math.floor(diffMin / 60)
   const m = diffMin % 60
@@ -529,14 +539,16 @@ export function computeNextRunTs(
   return null
 }
 
-function formatDowLabel(dows: number[]): string {
+function formatDowLabel(dows: number[], locale: SupportedLocale): string {
+  const s = SCHEDULE_STRINGS[locale]
   const sorted = [...new Set(dows)].sort((a, b) => a - b)
-  if (sorted.length === 7) return '每日'
-  if (sorted.length === 5 && sorted.join(',') === '1,2,3,4,5') return '每工作日'
-  if (sorted.length === 2 && sorted.join(',') === '0,6') return '每周末'
-  // Put Monday-Saturday before Sunday for Chinese reading order (一/二/.../日)
+  if (sorted.length === 7) return s.daily
+  if (sorted.length === 5 && sorted.join(',') === '1,2,3,4,5') return s.weekdays
+  if (sorted.length === 2 && sorted.join(',') === '0,6') return s.weekends
+  // Put Monday-Saturday before Sunday for natural weekly reading order
   const ordered = sorted.filter((d) => d !== 0).concat(sorted.includes(0) ? [0] : [])
-  return `每周${ordered.map((d) => ZH_DOW[d]).join('/')}`
+  const joined = ordered.map((d) => s.dowShort[d]).join(s.dowJoin)
+  return `${s.weeklyPrefix}${joined}`
 }
 
 function detectUniformStep(values: number[], wrapMod?: number): number | null {
@@ -576,20 +588,24 @@ function formatHourExprRanges(hrExpr: string): string {
 }
 
 /**
- * Formats an automation's schedule into a clean, concise Chinese human-readable label.
+ * Formats an automation's schedule into a clean, concise localized human-readable label.
  */
 export function formatHumanSchedule(
   auto: ScheduleInput,
-  fallbackTimeZone = DEFAULT_TIMEZONE
+  fallbackTimeZone = DEFAULT_TIMEZONE,
+  locale: SupportedLocale | string = 'en'
 ): string {
   const tz = resolveTimeZone(auto.timezone, fallbackTimeZone)
+  const lang = normalizeLocale(locale)
+  const s = SCHEDULE_STRINGS[lang]
+
   if (isOnceAutomation(auto)) {
     const ts = auto.once?.by ?? auto.nextRunAt ?? null
-    return ts !== null ? `一次性 · ${formatMonthDayTime(ts, tz)}` : '一次性任务'
+    return ts !== null ? `${s.oncePrefix}${formatMonthDayTime(ts, tz)}` : s.onceGeneric
   }
 
   const expr = getScheduleExpr(auto)
-  if (!expr) return '周期任务'
+  if (!expr) return s.recurringGeneric
 
   const rrule = parseRrule(expr)
   if (rrule) {
@@ -600,18 +616,22 @@ export function formatHumanSchedule(
 
     if (rrule.freq === 'HOURLY') {
       const m = mins[0] ?? 0
-      const suffix = m === 0 ? '整点' : ` :${pad2(m)}`
-      return rrule.interval === 1 ? `每小时${suffix}` : `每 ${rrule.interval} 小时${suffix}`
+      if (rrule.interval === 1) {
+        return m === 0 ? s.hourlyOnHour : s.hourlyAtMin(pad2(m))
+      }
+      return m === 0
+        ? s.everyNHoursOnHour(rrule.interval)
+        : s.everyNHoursAtMin(rrule.interval, pad2(m))
     }
     if (rrule.freq === 'MINUTELY') {
-      return `每 ${rrule.interval} 分钟`
+      return s.everyNMins(rrule.interval)
     }
     const dayPrefix =
       rrule.freq === 'WEEKLY' && rrule.byDay
-        ? formatDowLabel(rrule.byDay)
+        ? formatDowLabel(rrule.byDay, lang)
         : rrule.byDay
-          ? formatDowLabel(rrule.byDay)
-          : '每日'
+          ? formatDowLabel(rrule.byDay, lang)
+          : s.daily
 
     const times: string[] = []
     for (const h of hours) {
@@ -620,7 +640,7 @@ export function formatHumanSchedule(
     if (times.length <= 3) {
       return `${dayPrefix} ${times.join(' / ')}`
     }
-    return `${dayPrefix} ${times.length} 次`
+    return s.timesPerDay(dayPrefix, times.length)
   }
 
   const fields = expr.split(/\s+/)
@@ -635,24 +655,24 @@ export function formatHumanSchedule(
     const dows = dowExpr === '*' ? [0, 1, 2, 3, 4, 5, 6] : expandCronField(dowExpr, 0, 7, true)
     if (mins.length === 0 || hrs.length === 0) return expr
 
-    const dayPrefix = formatDowLabel(dows)
+    const dayPrefix = formatDowLabel(dows, lang)
     const allDays = dows.length === 7
 
     // Step hours across full day: e.g. `0 */4 * * *`
     if (allDays && hrExpr.startsWith('*/')) {
       const step = Number.parseInt(hrExpr.slice(2), 10)
       if (Number.isFinite(step) && step > 0 && mins.length === 1) {
-        return mins[0] === 0 ? `每 ${step} 小时整点` : `每 ${step} 小时 :${pad2(mins[0])}`
+        return mins[0] === 0 ? s.everyNHoursOnHour(step) : s.everyNHoursAtMin(step, pad2(mins[0]))
       }
     }
 
     // All 24 hours
     if (allDays && hrExpr === '*') {
       if (mins.length === 1) {
-        return mins[0] === 0 ? '每小时整点' : `每小时 :${pad2(mins[0])}`
+        return mins[0] === 0 ? s.hourlyOnHour : s.hourlyAtMin(pad2(mins[0]))
       }
       const mStep = detectUniformStep(mins, 60)
-      if (mStep) return `全天每 ${mStep} 分`
+      if (mStep) return s.allDayEveryNMins(mStep)
     }
 
     // Contiguous hour range on all days: e.g. `10,40 8-23 * * *` or `25 8-23 * * *`
@@ -660,11 +680,15 @@ export function formatHumanSchedule(
       const firstH = hrs[0]
       const lastH = hrs[hrs.length - 1]
       if (mins.length === 1) {
-        return `${formatTimeHm(firstH, mins[0])}–${formatTimeHm(lastH, mins[0])} 每小时`
+        return s.rangeHourly(formatTimeHm(firstH, mins[0]), formatTimeHm(lastH, mins[0]))
       }
       const mStep = detectUniformStep(mins, 60)
       if (mStep) {
-        return `${formatTimeHm(firstH, mins[0])}–${formatTimeHm(lastH, mins[mins.length - 1])} 每${mStep}分`
+        return s.rangeEveryNMins(
+          formatTimeHm(firstH, mins[0]),
+          formatTimeHm(lastH, mins[mins.length - 1]),
+          mStep
+        )
       }
     }
 
@@ -672,11 +696,11 @@ export function formatHumanSchedule(
     if (allDays && hrExpr.includes('-')) {
       const rangeText = formatHourExprRanges(hrExpr)
       if (mins.length === 1) {
-        return `${rangeText}h 每小时 :${pad2(mins[0])}`
+        return s.disjointHourly(rangeText, pad2(mins[0]))
       }
       const mStep = detectUniformStep(mins, 60)
       if (mStep) {
-        return `${rangeText}h 每${mStep}分`
+        return s.disjointEveryNMins(rangeText, mStep)
       }
     }
 

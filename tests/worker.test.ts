@@ -71,10 +71,15 @@ describe('worker', () => {
 
     const badIds = ['', '--help', 'a b', 'abc;echo hi', '../etc/passwd', 'ab']
     for (const bad of badIds) {
-      const res = (await worker.request('runNow', { automationId: bad })) as RunNowOutput
+      const res = (await worker.request('runNow', { automationId: bad, locale: 'en' })) as RunNowOutput
       assert.equal(res.ok, false)
       assert.equal(res.error, 'invalid_automation_id')
+      assert.equal(res.message, 'Invalid automation ID')
     }
+
+    const zhRes = (await worker.request('runNow', { automationId: 'bad', locale: 'zh-CN' })) as RunNowOutput
+    assert.equal(zhRes.ok, false)
+    assert.equal(zhRes.message, '无效的自动化任务 ID')
 
     assert.deepEqual(worker.refusals, [])
     await worker.deactivate()

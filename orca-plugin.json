@@ -2,20 +2,69 @@
   "manifestVersion": 2,
   "id": "automation-control",
   "name": "Automation Control",
-  "version": "0.1.0",
-  "description": "High-density 24h visualization and fleet monitor for Orca automations.",
+  "version": "1.0.0",
+  "description": "High-density 24-hour schedule heatmap, collision radar, and bot fleet monitor for Orca automations. Inspect upcoming queues, run history, and trigger runs safely across 8 languages.",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.jpg",
+    "alt": "Automation Control for Orca in dark wide dashboard and light sidebar layouts, showing the 24-hour trigger heatmap, collision radar, and bot fleet"
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshots/overview-dark-en.jpg",
+      "alt": "Dark mode overview showing 4 KPIs, 24-hour trigger density heatmap with same-minute collision inspection, Next Up queue, and Bot Fleet sparklines",
+      "caption": "24-hour trigger density heatmap with click-to-inspect same-minute collisions, Next Up queue, and Bot Fleet overview.",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/runs-dark-en.jpg",
+      "alt": "Dark mode Recent Runs view showing status badges, bot attribution, run numbers, error highlights, and cleaned output previews",
+      "caption": "Inspect recent automation runs with status badges, error details, and output previews.",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshots/overview-light-en.jpg",
+      "alt": "Light mode overview adapting automatically to Orca's light theme with full 24-hour heatmap and Bot Fleet breakdown",
+      "caption": "Native light theme synchronization with crisp typography and tabular numbers.",
+      "theme": "light"
+    },
+    {
+      "path": "assets/screenshots/overview-dark-zh-CN.jpg",
+      "alt": "Simplified Chinese interface automatically following Orca's UI locale with localized human-readable schedule descriptions",
+      "caption": "Full 8-language localization that automatically follows Orca's UI locale.",
+      "theme": "dark"
+    }
+  ],
+  "author": {
+    "name": "DeaglePC",
+    "url": "https://github.com/DeaglePC"
+  },
+  "repository": "https://github.com/DeaglePC/orca-automation-control",
+  "homepage": "https://github.com/DeaglePC/orca-automation-control",
+  "license": "MIT",
   "engines": {
     "orca": ">=1.4.291"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "src/worker.ts",
+  "capabilities": [
+    {
+      "kind": "automation:read"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "storage:own"
+    }
+  ],
   "contributes": {
     "panels": [
       {
         "id": "dashboard",
         "title": "Automation Control",
-        "icon": "activity",
+        "icon": "zap",
         "entry": "src/panel.html",
         "ui": "html",
         "whenHidden": "keep"
@@ -24,11 +73,30 @@
     "commands": [
       {
         "id": "automation-control.refresh",
-        "title": "Refresh Automation Control Snapshot",
+        "title": "Automation Control: Refresh Snapshot",
         "when": "global"
       }
     ],
     "settings": [
+      {
+        "key": "language",
+        "title": "Language / 界面语言",
+        "description": "Panel UI language. Defaults to Auto, automatically following Orca's UI locale.",
+        "type": "string",
+        "default": "auto",
+        "enum": ["auto", "en", "zh-CN", "zh-TW", "ja", "ko", "de", "fr", "es"],
+        "enumLabels": [
+          "Auto (Follow Orca)",
+          "English",
+          "简体中文",
+          "繁體中文",
+          "日本語",
+          "한국어",
+          "Deutsch",
+          "Français",
+          "Español"
+        ]
+      },
       {
         "key": "refreshIntervalSeconds",
         "title": "Auto-refresh interval (seconds)",
@@ -46,16 +114,5 @@
         "default": false
       }
     ]
-  },
-  "capabilities": [
-    {
-      "kind": "automation:read"
-    },
-    {
-      "kind": "settings:own"
-    },
-    {
-      "kind": "storage:own"
-    }
-  ]
+  }
 }
