@@ -4,7 +4,7 @@
 
 # Automation Control
 
-**High-density 24-hour schedule heatmap, same-minute collision radar, and bot fleet monitor for [Orca](https://orca.dev) automations.**
+**High-density 24-hour schedule heatmap, same-minute collision radar, and multi-machine bot fleet monitor for [Orca](https://orca.dev) automations.**
 
 <p>
   <a href="./README.md"><strong>English</strong></a> ·
@@ -55,6 +55,7 @@ Automation Control adapts seamlessly between compact sidebar widths and wide lay
 
 ## Features
 
+- **Multi-Machine & Remote Orca Environments** — Automatically discovers saved paired remote Orca servers (`orca environment list`) and relayed WSL hosts, aggregates automations and run history across all machines in parallel, lets you switch instantly between **All Machines** and any single machine, shows **SSH/WSL execution target** badges (`hostId` / `executionTargetId`), and routes **Run Now** to the right remote server via `--environment`. Offline machines degrade gracefully with a clear status indicator and never block local data.
 - **24-Hour Trigger Density Heatmap & Collision Radar** — Visualizes every scheduled trigger across all 24 hours of today (`5-field cron`, iCal `RRULE`, and one-shot `once.by`) with timezone-accurate conversion. Highlights peak hours and flags **same-minute collisions** when multiple automations fire at the exact same minute. Click any hour bar to drill into the exact minute-by-minute schedule.
 - **Actionable 4-KPI Control Strip** — Glanceable counts for **Active**, **Today's Triggers**, **Live Running**, and **Peak Hour**; click any KPI card to jump straight to the matching view or peak-hour breakdown.
 - **Next Up & One-Shot Queues** — Chronological queue with live relative countdowns (`+5m`, `+2h25m`, `Now`) that tick locally without hammering the worker, plus dedicated views for **One-Shot** and **Paused** automations.
@@ -121,11 +122,12 @@ Change the override anytime under **Orca → Settings → Plugins → Automation
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  Trusted Worker (src/worker.ts)   │  Isolated HTML Panel (src/panel.*)  │
 │  ───────────────────────────────  │  ─────────────────────────────────  │
-│  1. Local Orca CLI (primary):     │  • Pure HTML / CSS / ES Module JS   │
-│     • orca automations list       │  • Zero runtime dependencies        │
-│     • orca bot list               │  • Zero external network requests   │
-│     • orca automations runs       │  • Native Dark & Light theme sync   │
-│     • orca automations run <id>   │  • 8-language live i18n             │
+│  1. Local & Remote CLI (primary): │  • Pure HTML / CSS / ES Module JS   │
+│     • orca host list --include-wsl│  • Instant multi-machine switcher   │
+│     • orca environment list       │  • Zero runtime dependencies        │
+│     • orca automations list/runs  │  • Zero external network requests   │
+│       (--environment <id>)        │  • Native Dark & Light theme sync   │
+│     • orca bot list / run <id>    │  • 8-language live i18n             │
 │  2. Host API (fallback):          │  • Local 30s clock & countdown tick │
 │     • automation.list             │                                     │
 │  3. Schedule Engine (schedule.ts) │  RPC: snapshot / runNow             │
@@ -146,6 +148,8 @@ Change the override anytime under **Orca → Settings → Plugins → Automation
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `language` | `string` (enum) | `auto` | UI language (`auto`, `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `de`, `fr`, `es`). |
+| `includeRemoteEnvironments` | `boolean` | `true` | Discover and aggregate paired remote Orca servers and relayed WSL hosts. |
+| `remoteTimeoutSeconds` | `integer` (`3`–`30`) | `8` | Per-machine timeout when querying remote Orca environments. |
 | `refreshIntervalSeconds` | `integer` (`15`–`600`) | `60` | Auto-refresh interval in seconds. |
 | `showPausedByDefault` | `boolean` | `false` | Open the panel directly on the **Paused** filter tab. |
 
@@ -169,7 +173,7 @@ Automation Control follows the **principle of least privilege** and requests onl
 
 **Security notes:**
 - **Zero telemetry / zero network**: The plugin never contacts any external server.
-- **Safe CLI invocation**: Local CLI commands run via `child_process.execFile` with `shell: false` (no shell interpolation). Every `automationId` passed to `runNow` is strictly validated against `/^[a-zA-Z0-9][a-zA-Z0-9_-]{3,127}$/`.
+- **Safe CLI invocation**: Local and remote CLI commands run via `child_process.execFile` with `shell: false` (no shell interpolation). Every `automationId` and `environmentId` passed to `runNow` or `--environment` is strictly regex-validated, and remote discovery only queries Orca environments you have already paired.
 - **Two-step execution guard**: Manual triggers require clicking `Run` and confirming `Confirm?` within 4 seconds.
 
 ---

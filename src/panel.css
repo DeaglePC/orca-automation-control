@@ -288,6 +288,108 @@ body {
   color: var(--ac-fg-body);
 }
 
+/* Machine / Environment Switcher */
+.ac-env-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.ac-env-pill {
+  appearance: none;
+  border: 1px solid var(--ac-border);
+  background: var(--ac-surface);
+  color: var(--ac-fg-muted);
+  border-radius: 6px;
+  padding: 3.5px 8px;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  transition: all 0.12s ease;
+}
+
+.ac-env-pill:hover {
+  border-color: var(--ac-border-strong);
+  background: var(--ac-surface-hover);
+  color: var(--ac-fg-strong);
+}
+
+.ac-env-pill.active {
+  background: var(--ac-chip-active-bg);
+  color: var(--ac-chip-active-fg);
+  border-color: var(--ac-chip-active-bg);
+}
+
+.ac-env-pill.offline {
+  opacity: 0.72;
+}
+
+.ac-env-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ac-emerald);
+  flex-shrink: 0;
+}
+
+.ac-env-dot.offline {
+  background: var(--ac-red);
+}
+
+.ac-env-dot.all {
+  background: var(--ac-cyan);
+}
+
+.ac-env-pill.active .ac-env-dot.all {
+  background: var(--ac-cyan);
+}
+
+.ac-env-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+.ac-env-cnt {
+  font-size: 9.5px;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.ac-env-tag {
+  font-size: 9.5px;
+  padding: 0.5px 4.5px;
+  border-radius: 3.5px;
+  background: var(--ac-badge-bg);
+  border: 1px solid var(--ac-border);
+  color: var(--ac-fg-muted);
+  flex-shrink: 0;
+  max-width: 105px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-host-tag {
+  font-size: 9.5px;
+  padding: 0.5px 4.5px;
+  border-radius: 3.5px;
+  background: var(--ac-cyan-soft);
+  color: var(--ac-cyan-fg);
+  flex-shrink: 0;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ac-banner.warn {
   background: var(--ac-amber-soft);
   border-color: rgba(245, 158, 11, 0.3);

@@ -1,4 +1,4 @@
-// Data normalization & snapshot builder for both CLI-enriched and Host API fallback paths.
+// Data normalization & multi-environment snapshot builder for both CLI-enriched and Host API fallback paths.
 
 import { SCHEDULE_STRINGS, type SupportedLocale, normalizeLocale } from './i18n.ts'
 import type {
@@ -6,6 +6,9 @@ import type {
   AutomationKind,
   BotGroup,
   DataSource,
+  EnvironmentKind,
+  EnvironmentStatus,
+  EnvironmentSummary,
   HourBucket,
   HourTrigger,
   RunRecord,
@@ -37,6 +40,9 @@ export interface CliAutomationRaw {
   enabled: boolean
   nextRunAt?: number | null
   lastRunAt?: number | null
+  hostId?: string | null
+  executionTargetType?: string | null
+  executionTargetId?: string | null
 }
 
 export interface CliBotRaw {
@@ -44,6 +50,18 @@ export interface CliBotRaw {
   name: string
   agent?: string | null
   paused?: boolean
+}
+
+export interface CliHostRaw {
+  id?: string | null
+  name?: string | null
+  kind?: string | null
+  selector?: string | null
+  machineName?: string | null
+  platform?: string | null
+  sshHost?: string | null
+  alias?: string | null
+  distro?: string | null
 }
 
 export interface CliRunRaw {
@@ -64,6 +82,7 @@ export interface HostApiAutomationRaw {
   id: string
   name: string
   agent?: string | null
+  hostId?: string | null
   schedule?: string | null
   timezone?: string | null
   enabled: boolean
@@ -71,12 +90,40 @@ export interface HostApiAutomationRaw {
   lastRunAt?: number | null
 }
 
+export interface EnvironmentRawInput {
+  id: string
+  name: string
+  kind: EnvironmentKind
+  platform?: string | null
+  status: EnvironmentStatus
+  error?: string
+  automations: CliAutomationRaw[]
+  bots?: CliBotRaw[]
+  runs?: CliRunRaw[]
+  hosts?: CliHostRaw[]
+}
+
+export interface BuildMultiEnvironmentSnapshotInput {
+  environments: EnvironmentRawInput[]
+  source: DataSource
+  fallbackReason?: string
+  remoteDiscoveryEnabled?: boolean
+  nowMs?: number
+  timezone?: string
+  locale?: SupportedLocale | string
+}
+
 export interface BuildSnapshotInput {
   automations: CliAutomationRaw[]
   bots?: CliBotRaw[]
   runs?: CliRunRaw[]
+  hosts?: CliHostRaw[]
+  environmentId?: string
+  environmentName?: string
+  platform?: string | null
   source: DataSource
   fallbackReason?: string
+  remoteDiscoveryEnabled?: boolean
   nowMs?: number
   timezone?: string
   locale?: SupportedLocale | string
@@ -108,7 +155,7 @@ function extractOutputPreview(output: CliRunRaw['outputSnapshot']): string | nul
   let raw = ''
   if (typeof output === 'string') {
     raw = output
-  } else if (output && typeof output === 'object' && typeof output.content === 'string') {
+  } else if (output && typeof output.content === 'string') {
     raw = output.content
   }
   if (!raw) return null
@@ -138,6 +185,35 @@ function resolveAutomationBot(
   return { bot: 'Workspace', botId: null }
 }
 
+function resolveExecutionTarget(
+  raw: CliAutomationRaw,
+  hostNameById: Map<string, string>
+): { targetHost: string | null; targetType: string | null } {
+  const rawType = raw.executionTargetType?.trim().toLowerCase() || null
+  const rawTargetId = (raw.executionTargetId ?? raw.hostId ?? '').trim()
+
+  if (!rawTargetId || rawTargetId.toLowerCase() === 'local') {
+    if (rawType && rawType !== 'local') {
+      return { targetHost: rawType, targetType: rawType }
+    }
+    return { targetHost: null, targetType: rawType || 'local' }
+  }
+
+  const friendly = hostNameById.get(rawTargetId) || rawTargetId
+  const inferredType =
+    rawType ||
+    (rawTargetId.toLowerCase().startsWith('ssh:')
+      ? 'ssh'
+      : rawTargetId.toLowerCase().includes('wsl')
+        ? 'wsl'
+        : 'ssh')
+
+  return {
+    targetHost: friendly,
+    targetType: inferredType
+  }
+}
+
 export function normalizeHostApiAutomations(
   hostAutomations: readonly HostApiAutomationRaw[]
 ): CliAutomationRaw[] {
@@ -146,6 +222,9 @@ export function normalizeHostApiAutomations(
     name: a.name,
     agent: a.agent ?? null,
     agentId: a.agent ?? null,
+    hostId: a.hostId ?? null,
+    executionTargetId: a.hostId ?? null,
+    executionTargetType: a.hostId && a.hostId !== 'local' ? 'ssh' : 'local',
     bot: null,
     once: null,
     rrule: a.schedule ?? null,
@@ -157,115 +236,248 @@ export function normalizeHostApiAutomations(
   }))
 }
 
-export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
+export function buildMultiEnvironmentSnapshot(
+  input: BuildMultiEnvironmentSnapshotInput
+): SnapshotData {
   const nowMs = input.nowMs ?? Date.now()
   const locale = normalizeLocale(input.locale)
-  const inferredTz =
-    input.timezone ??
-    input.automations.find((a) => a.timezone && a.timezone.trim())?.timezone ??
-    DEFAULT_TIMEZONE
+  const envs =
+    input.environments.length > 0
+      ? input.environments
+      : [
+          {
+            id: 'local',
+            name: 'Local',
+            kind: 'local' as const,
+            platform: null,
+            status: 'online' as const,
+            automations: []
+          }
+        ]
+
+  let inferredTz = input.timezone
+  if (!inferredTz) {
+    outer: for (const env of envs) {
+      for (const a of env.automations) {
+        if (a.timezone && a.timezone.trim()) {
+          inferredTz = a.timezone
+          break outer
+        }
+      }
+    }
+  }
   const timezone = resolveTimeZone(inferredTz, DEFAULT_TIMEZONE)
 
-  const botNameById = new Map<string, string>()
-  for (const b of input.bots ?? []) {
-    if (b.id && b.name) botNameById.set(b.id, b.name)
-  }
-
-  // Sort runs newest-first
-  const sortedRuns = [...(input.runs ?? [])].sort((a, b) => {
-    const ta = a.startedAt ?? a.createdAt ?? a.scheduledFor ?? 0
-    const tb = b.startedAt ?? b.createdAt ?? b.scheduledFor ?? 0
-    return tb - ta
-  })
-
-  const runsByAutoId = new Map<string, CliRunRaw[]>()
-  for (const run of sortedRuns) {
-    if (!run.automationId) continue
-    let list = runsByAutoId.get(run.automationId)
-    if (!list) {
-      list = []
-      runsByAutoId.set(run.automationId, list)
-    }
-    list.push(run)
-  }
-
-  // Build 24h buckets
   const bucketTriggers: HourTrigger[][] = Array.from({ length: 24 }, () => [])
-  const items: AutomationItem[] = []
-  const itemById = new Map<string, AutomationItem>()
+  const allItems: AutomationItem[] = []
+  const allRecentRuns: Array<RunRecord & { _sortTs: number }> = []
+  const envSummaries: EnvironmentSummary[] = []
+  const botGroups: BotGroup[] = []
 
-  for (const raw of input.automations) {
-    const kind: AutomationKind =
-      raw.once && typeof raw.once.by === 'number' && Number.isFinite(raw.once.by)
-        ? 'once'
-        : 'recurring'
-    const autoTz = resolveTimeZone(raw.timezone, timezone)
-    const { bot, botId } = resolveAutomationBot(raw, botNameById, input.source)
-    const scheduleExpr = (raw.rrule ?? raw.schedule ?? null) || null
+  for (const env of envs) {
+    const envId = env.id || 'local'
+    const envName = env.name || (envId === 'local' ? 'Local' : envId)
 
-    const scheduleInput = {
-      enabled: raw.enabled,
-      kind,
-      rrule: scheduleExpr,
-      once: raw.once ?? null,
-      dtstart: raw.dtstart ?? null,
-      nextRunAt: raw.nextRunAt ?? null,
-      timezone: autoTz
+    const botNameById = new Map<string, string>()
+    for (const b of env.bots ?? []) {
+      if (b.id && b.name) botNameById.set(b.id, b.name)
     }
 
-    const todaySlots = raw.enabled ? getTodayTriggers(scheduleInput, nowMs, timezone) : []
-    const nextTs = computeNextRunTs(scheduleInput, nowMs, timezone)
-    const nextLabel = formatMonthDayTime(nextTs, timezone)
-    const scheduleHuman = formatHumanSchedule(scheduleInput, timezone, locale)
-
-    const autoRuns = runsByAutoId.get(raw.id) ?? []
-    const recentRunStatuses: RunStatus[] = autoRuns.slice(0, 8).map((r) => r.status)
-    const latestRun = autoRuns[0] ?? null
-    const lastRunAt =
-      latestRun?.startedAt ??
-      latestRun?.createdAt ??
-      latestRun?.scheduledFor ??
-      raw.lastRunAt ??
-      null
-
-    const item: AutomationItem = {
-      id: raw.id,
-      name: raw.name || SCHEDULE_STRINGS[locale].untitled,
-      bot,
-      botId,
-      agent: raw.agentId ?? raw.agent ?? null,
-      enabled: Boolean(raw.enabled),
-      kind,
-      schedule: scheduleExpr,
-      scheduleHuman,
-      timezone: autoTz,
-      nextTs,
-      nextLabel,
-      todayCount: todaySlots.length,
-      lastRunStatus: latestRun ? latestRun.status : null,
-      lastRunAt,
-      recentRuns: recentRunStatuses
+    const hostNameById = new Map<string, string>()
+    for (const h of env.hosts ?? []) {
+      const id = h.id?.trim()
+      if (!id || id === 'local') continue
+      const label =
+        h.name?.trim() ||
+        h.alias?.trim() ||
+        h.machineName?.trim() ||
+        h.sshHost?.trim() ||
+        h.distro?.trim() ||
+        id
+      hostNameById.set(id, label)
+      if (h.selector?.trim()) hostNameById.set(h.selector.trim(), label)
     }
 
-    items.push(item)
-    itemById.set(item.id, item)
+    const sortedEnvRuns = [...(env.runs ?? [])].sort((a, b) => {
+      const ta = a.startedAt ?? a.createdAt ?? a.scheduledFor ?? 0
+      const tb = b.startedAt ?? b.createdAt ?? b.scheduledFor ?? 0
+      return tb - ta
+    })
 
-    for (const slot of todaySlots) {
-      bucketTriggers[slot.hour].push({
-        hour: slot.hour,
-        minute: slot.minute,
-        timeLabel: formatTimeHm(slot.hour, slot.minute),
-        automationId: item.id,
-        name: item.name,
-        bot: item.bot,
-        kind: item.kind
+    const runsByAutoId = new Map<string, CliRunRaw[]>()
+    for (const run of sortedEnvRuns) {
+      if (!run.automationId) continue
+      let list = runsByAutoId.get(run.automationId)
+      if (!list) {
+        list = []
+        runsByAutoId.set(run.automationId, list)
+      }
+      list.push(run)
+    }
+
+    const envItems: AutomationItem[] = []
+    const itemById = new Map<string, AutomationItem>()
+    let envTodayTriggers = 0
+
+    for (const raw of env.automations) {
+      const kind: AutomationKind =
+        raw.once && typeof raw.once.by === 'number' && Number.isFinite(raw.once.by)
+          ? 'once'
+          : 'recurring'
+      const autoTz = resolveTimeZone(raw.timezone, timezone)
+      const { bot, botId } = resolveAutomationBot(raw, botNameById, input.source)
+      const { targetHost, targetType } = resolveExecutionTarget(raw, hostNameById)
+      const scheduleExpr = (raw.rrule ?? raw.schedule ?? null) || null
+
+      const scheduleInput = {
+        enabled: raw.enabled,
+        kind,
+        rrule: scheduleExpr,
+        once: raw.once ?? null,
+        dtstart: raw.dtstart ?? null,
+        nextRunAt: raw.nextRunAt ?? null,
+        timezone: autoTz
+      }
+
+      const todaySlots = raw.enabled ? getTodayTriggers(scheduleInput, nowMs, timezone) : []
+      const nextTs = computeNextRunTs(scheduleInput, nowMs, timezone)
+      const nextLabel = formatMonthDayTime(nextTs, timezone)
+      const scheduleHuman = formatHumanSchedule(scheduleInput, timezone, locale)
+
+      const autoRuns = runsByAutoId.get(raw.id) ?? []
+      const recentRunStatuses: RunStatus[] = autoRuns.slice(0, 8).map((r) => r.status)
+      const latestRun = autoRuns[0] ?? null
+      const lastRunAt =
+        latestRun?.startedAt ??
+        latestRun?.createdAt ??
+        latestRun?.scheduledFor ??
+        raw.lastRunAt ??
+        null
+
+      const item: AutomationItem = {
+        id: raw.id,
+        name: raw.name || SCHEDULE_STRINGS[locale].untitled,
+        bot,
+        botId,
+        agent: raw.agentId ?? raw.agent ?? null,
+        environmentId: envId,
+        environmentName: envName,
+        targetHost,
+        targetType,
+        enabled: Boolean(raw.enabled),
+        kind,
+        schedule: scheduleExpr,
+        scheduleHuman,
+        timezone: autoTz,
+        nextTs,
+        nextLabel,
+        todayCount: todaySlots.length,
+        lastRunStatus: latestRun ? latestRun.status : null,
+        lastRunAt,
+        recentRuns: recentRunStatuses
+      }
+
+      envItems.push(item)
+      allItems.push(item)
+      itemById.set(item.id, item)
+      envTodayTriggers += todaySlots.length
+
+      for (const slot of todaySlots) {
+        bucketTriggers[slot.hour].push({
+          hour: slot.hour,
+          minute: slot.minute,
+          timeLabel: formatTimeHm(slot.hour, slot.minute),
+          automationId: item.id,
+          name: item.name,
+          bot: item.bot,
+          kind: item.kind,
+          environmentId: envId,
+          environmentName: envName,
+          targetHost
+        })
+      }
+    }
+
+    const enabledEnvItems = envItems.filter((a) => a.enabled)
+    const envLiveCount = enabledEnvItems.filter((a) => isActiveRunStatus(a.lastRunStatus)).length
+
+    envSummaries.push({
+      id: envId,
+      name: envName,
+      kind: env.kind,
+      platform: env.platform ?? null,
+      status: env.status,
+      ...(env.error ? { error: env.error } : {}),
+      enabledCount: enabledEnvItems.length,
+      totalCount: envItems.length,
+      todayTriggerCount: envTodayTriggers,
+      liveRunningCount: envLiveCount
+    })
+
+    // Group enabled automations by (environment, bot)
+    const botMap = new Map<string, AutomationItem[]>()
+    for (const item of enabledEnvItems) {
+      let arr = botMap.get(item.bot)
+      if (!arr) {
+        arr = []
+        botMap.set(item.bot, arr)
+      }
+      arr.push(item)
+    }
+
+    for (const [bot, automations] of botMap.entries()) {
+      automations.sort(
+        (a, b) => b.todayCount - a.todayCount || (a.nextTs ?? Infinity) - (b.nextTs ?? Infinity)
+      )
+      const botAutoIds = new Set(automations.map((a) => a.id))
+      const botRuns = sortedEnvRuns.filter((r) => botAutoIds.has(r.automationId)).slice(0, 6)
+      const todaySum = automations.reduce((sum, a) => sum + a.todayCount, 0)
+      const liveSum = automations.filter((a) => isActiveRunStatus(a.lastRunStatus)).length
+      botGroups.push({
+        key: `${envId}:${bot}`,
+        bot,
+        environmentId: envId,
+        environmentName: envName,
+        automationCount: automations.length,
+        todayTriggerCount: todaySum,
+        liveRunningCount: liveSum,
+        recentRunStatuses: botRuns.map((r) => r.status),
+        automations
+      })
+    }
+
+    for (const run of sortedEnvRuns.slice(0, 25)) {
+      const auto = itemById.get(run.automationId)
+      const ts = run.startedAt ?? run.createdAt ?? run.scheduledFor ?? null
+      allRecentRuns.push({
+        id: run.id,
+        automationId: run.automationId,
+        automationName: auto?.name ?? run.title ?? run.automationId,
+        bot: auto?.bot ?? 'Workspace',
+        environmentId: envId,
+        environmentName: envName,
+        runNumber: typeof run.runNumber === 'number' ? run.runNumber : null,
+        status: run.status,
+        trigger: run.trigger ?? null,
+        scheduledFor: run.scheduledFor ?? null,
+        startedAt: ts,
+        timeLabel: formatMonthDayTime(ts, timezone),
+        error: extractErrorText(run.error),
+        outputPreview: extractOutputPreview(run.outputSnapshot),
+        _sortTs: ts ?? 0
       })
     }
   }
 
   let todayTriggerCount = 0
   const hourBuckets: HourBucket[] = bucketTriggers.map((triggers, hour) => {
-    triggers.sort((a, b) => a.minute - b.minute || a.bot.localeCompare(b.bot) || a.name.localeCompare(b.name))
+    triggers.sort(
+      (a, b) =>
+        a.minute - b.minute ||
+        a.environmentName.localeCompare(b.environmentName) ||
+        a.bot.localeCompare(b.bot) ||
+        a.name.localeCompare(b.name)
+    )
     todayTriggerCount += triggers.length
     const minuteCounts = new Map<number, number>()
     let sameMinuteCollision = false
@@ -292,10 +504,15 @@ export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
     }
   }
 
-  const enabledItems = items.filter((a) => a.enabled)
-  const paused = items
+  const enabledItems = allItems.filter((a) => a.enabled)
+  const paused = allItems
     .filter((a) => !a.enabled)
-    .sort((a, b) => a.bot.localeCompare(b.bot) || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        a.environmentName.localeCompare(b.environmentName) ||
+        a.bot.localeCompare(b.bot) ||
+        a.name.localeCompare(b.name)
+    )
 
   const upcoming = enabledItems
     .filter((a) => a.nextTs !== null)
@@ -305,62 +522,18 @@ export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
     .filter((a) => a.kind === 'once')
     .sort((a, b) => (a.nextTs ?? Number.MAX_SAFE_INTEGER) - (b.nextTs ?? Number.MAX_SAFE_INTEGER))
 
-  // Count currently live/dispatched automations (active latest run)
   const liveRunningCount = enabledItems.filter((a) => isActiveRunStatus(a.lastRunStatus)).length
 
-  // Group enabled automations by Bot
-  const botMap = new Map<string, AutomationItem[]>()
-  for (const item of enabledItems) {
-    let arr = botMap.get(item.bot)
-    if (!arr) {
-      arr = []
-      botMap.set(item.bot, arr)
-    }
-    arr.push(item)
-  }
+  botGroups.sort(
+    (a, b) =>
+      b.todayTriggerCount - a.todayTriggerCount ||
+      b.automationCount - a.automationCount ||
+      a.bot.localeCompare(b.bot) ||
+      a.environmentName.localeCompare(b.environmentName)
+  )
 
-  const botGroups: BotGroup[] = [...botMap.entries()]
-    .map(([bot, automations]) => {
-      automations.sort((a, b) => b.todayCount - a.todayCount || (a.nextTs ?? Infinity) - (b.nextTs ?? Infinity))
-      const botAutoIds = new Set(automations.map((a) => a.id))
-      const botRuns = sortedRuns.filter((r) => botAutoIds.has(r.automationId)).slice(0, 6)
-      const todaySum = automations.reduce((sum, a) => sum + a.todayCount, 0)
-      const liveSum = automations.filter((a) => isActiveRunStatus(a.lastRunStatus)).length
-      return {
-        bot,
-        automationCount: automations.length,
-        todayTriggerCount: todaySum,
-        liveRunningCount: liveSum,
-        recentRunStatuses: botRuns.map((r) => r.status),
-        automations
-      }
-    })
-    .sort(
-      (a, b) =>
-        b.todayTriggerCount - a.todayTriggerCount ||
-        b.automationCount - a.automationCount ||
-        a.bot.localeCompare(b.bot)
-    )
-
-  const recentRuns: RunRecord[] = sortedRuns.slice(0, 20).map((run) => {
-    const auto = itemById.get(run.automationId)
-    const ts = run.startedAt ?? run.createdAt ?? run.scheduledFor ?? null
-    return {
-      id: run.id,
-      automationId: run.automationId,
-      automationName: auto?.name ?? run.title ?? run.automationId,
-      bot: auto?.bot ?? 'Workspace',
-      runNumber: typeof run.runNumber === 'number' ? run.runNumber : null,
-      status: run.status,
-      trigger: run.trigger ?? null,
-      scheduledFor: run.scheduledFor ?? null,
-      startedAt: ts,
-      timeLabel: formatMonthDayTime(ts, timezone),
-      error: extractErrorText(run.error),
-      outputPreview: extractOutputPreview(run.outputSnapshot)
-    }
-  })
-
+  allRecentRuns.sort((a, b) => b._sortTs - a._sortTs)
+  const recentRuns: RunRecord[] = allRecentRuns.slice(0, 40).map(({ _sortTs: _ignored, ...rest }) => rest)
   const recentFailedCount = recentRuns.filter((r) => isFailedRunStatus(r.status)).length
 
   return {
@@ -368,9 +541,11 @@ export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
     timezone,
     source: input.source,
     ...(input.fallbackReason ? { fallbackReason: input.fallbackReason } : {}),
+    remoteDiscoveryEnabled: input.remoteDiscoveryEnabled ?? true,
+    environments: envSummaries,
     summary: {
       enabledCount: enabledItems.length,
-      totalCount: items.length,
+      totalCount: allItems.length,
       pausedCount: paused.length,
       onceCount: onceQueue.length,
       liveRunningCount,
@@ -386,4 +561,28 @@ export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
     paused,
     recentRuns
   }
+}
+
+export function buildSnapshot(input: BuildSnapshotInput): SnapshotData {
+  return buildMultiEnvironmentSnapshot({
+    environments: [
+      {
+        id: input.environmentId ?? 'local',
+        name: input.environmentName ?? 'Local',
+        kind: 'local',
+        platform: input.platform ?? null,
+        status: 'online',
+        automations: input.automations,
+        bots: input.bots,
+        runs: input.runs,
+        hosts: input.hosts
+      }
+    ],
+    source: input.source,
+    fallbackReason: input.fallbackReason,
+    remoteDiscoveryEnabled: input.remoteDiscoveryEnabled,
+    nowMs: input.nowMs,
+    timezone: input.timezone,
+    locale: input.locale
+  })
 }

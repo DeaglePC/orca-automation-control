@@ -1,4 +1,4 @@
-// Automation Control Panel UI — Linear Control Room (Dark & Light, 8 Languages)
+// Automation Control Panel UI — Linear Control Room (Dark & Light, 8 Languages, Multi-Machine)
 // Runs inside Orca's isolated HTML panel frame with zero external network calls.
 
 const BOT_PALETTE_FIXED = {
@@ -42,14 +42,14 @@ const TRANSLATIONS = {
     'Actualizar instantánea ahora'
   ],
   sourceCliTitle: [
-    'Local Orca CLI enriched mode (includes bot ownership & run history)',
-    '本地 Orca CLI 增强模式（含 Bot 归属与运行历史）',
-    '本機 Orca CLI 增強模式（含 Bot 歸屬與執行記錄）',
-    'ローカル Orca CLI 拡張モード（Bot 帰属と実行履歴を含む）',
-    '로컬 Orca CLI 확장 모드 (Bot 소유권 및 실행 기록 포함)',
-    'Lokaler Orca-CLI-Modus (inkl. Bot-Zuordnung & Verlauf)',
-    'Mode CLI Orca local (inclut les bots et l’historique)',
-    'Modo CLI local de Orca (incluye bots e historial)'
+    'Local Orca CLI enriched mode (includes bot ownership, remote environments & run history)',
+    '本地 Orca CLI 增强模式（含 Bot 归属、远程环境与运行历史）',
+    '本機 Orca CLI 增強模式（含 Bot 歸屬、遠端環境與執行記錄）',
+    'ローカル Orca CLI 拡張モード（Bot 帰属・リモート環境・履歴を含む）',
+    '로컬 Orca CLI 확장 모드 (Bot 소유권, 원격 환경 및 실행 기록 포함)',
+    'Lokaler Orca-CLI-Modus (inkl. Bots, Remote-Umgebungen & Verlauf)',
+    'Mode CLI Orca local (bots, environnements distants et historique)',
+    'Modo CLI local de Orca (bots, entornos remotos e historial)'
   ],
   sourceHostPrefix: [
     'Host API fallback mode: ',
@@ -72,14 +72,46 @@ const TRANSLATIONS = {
     'CLI local no disponible'
   ],
   hostFallbackBanner: [
-    'Host API mode · Bot ownership, run history & Run Now require local CLI',
-    'Host API 模式 · Bot 归属、运行历史与立即触发需本地 CLI',
-    'Host API 模式 · Bot 歸屬、執行記錄與立即執行需本機 CLI',
-    'Host API モード · Bot 帰属・履歴・即時実行にはローカル CLI が必要です',
-    'Host API 모드 · Bot 정보, 실행 기록 및 즉시 실행은 로컬 CLI가 필요합니다',
-    'Host-API-Modus · Bot-Zuordnung, Verlauf & Sofortstart erfordern lokale CLI',
-    'Mode Host API · Bots, historique et exécution immédiate nécessitent la CLI locale',
-    'Modo Host API · Bots, historial y ejecución inmediata requieren la CLI local'
+    'Host API mode · Bot ownership, remote environments, run history & Run Now require local CLI',
+    'Host API 模式 · Bot 归属、远程环境、运行历史与立即触发需本地 CLI',
+    'Host API 模式 · Bot 歸屬、遠端環境、執行記錄與立即執行需本機 CLI',
+    'Host API モード · Bot 帰属・リモート環境・履歴・即時実行にはローカル CLI が必要です',
+    'Host API 모드 · Bot 정보, 원격 환경, 실행 기록 및 즉시 실행은 로컬 CLI가 필요합니다',
+    'Host-API-Modus · Bots, Remote-Umgebungen, Verlauf & Sofortstart erfordern lokale CLI',
+    'Mode Host API · Bots, environnements distants, historique et lancement nécessitent la CLI',
+    'Modo Host API · Bots, entornos remotos, historial y ejecución requieren la CLI local'
+  ],
+  envSwitcherAria: [
+    'Machines and remote environments',
+    '机器与远程环境切换',
+    '機器與遠端環境切換',
+    'マシンとリモート環境',
+    '머신 및 원격 환경 전환',
+    'Maschinen und Remote-Umgebungen',
+    'Machines et environnements distants',
+    'Máquinas y entornos remotos'
+  ],
+  envAllMachines: [
+    'All Machines',
+    '全部机器',
+    '全部機器',
+    '全マシン',
+    '전체 머신',
+    'Alle Maschinen',
+    'Toutes les machines',
+    'Todas las máquinas'
+  ],
+  envLocalTag: ['Local', '本机', '本機', 'ローカル', '로컬', 'Lokal', 'Local', 'Local'],
+  envOffline: ['Offline', '离线', '離線', 'オフライン', '오프라인', 'Offline', 'Hors ligne', 'Sin conexión'],
+  envOfflineBannerPrefix: [
+    'Remote machine unreachable: ',
+    '远程机器暂不可达：',
+    '遠端機器暫時無法連線：',
+    'リモートマシンに接続できません: ',
+    '원격 머신에 연결할 수 없음: ',
+    'Remote-Maschine nicht erreichbar: ',
+    'Machine distante inaccessible : ',
+    'Máquina remota inaccesible: '
   ],
   kpiAria: [
     'Key metrics',
@@ -175,14 +207,14 @@ const TRANSLATIONS = {
   onceKind: ['One-shot', '一次性', '一次性', '単発', '1회성', 'Einmalig', 'Ponctuel', 'Una vez'],
   recurringKind: ['Recurring', '周期', '週期', '定期', '반복', 'Wiederkehrend', 'Récurrent', 'Recurrente'],
   searchPlaceholder: [
-    'Filter by task, bot, or schedule…',
-    '筛选任务名 / Bot / 规则…',
-    '篩選任務名 / Bot / 規則…',
-    'タスク名・Bot・ルールで絞り込み…',
-    '작업명 / Bot / 스케줄 필터…',
-    'Nach Aufgabe, Bot oder Zeitplan filtern…',
-    'Filtrer par tâche, bot ou règle…',
-    'Filtrar por tarea, bot o horario…'
+    'Filter by task, bot, machine, host, or schedule…',
+    '筛选任务名 / Bot / 机器 / 主机 / 规则…',
+    '篩選任務名 / Bot / 機器 / 主機 / 規則…',
+    'タスク名・Bot・マシン・ルールで絞り込み…',
+    '작업명 / Bot / 머신 / 호스트 / 스케줄 필터…',
+    'Nach Aufgabe, Bot, Maschine oder Zeitplan filtern…',
+    'Filtrer par tâche, bot, machine ou règle…',
+    'Filtrar por tarea, bot, máquina o horario…'
   ],
   clearSearch: [
     'Clear search',
@@ -448,14 +480,15 @@ const state = {
   theme: 'dark',
   languageSetting: 'auto',
   previewLang: null,
+  selectedEnvironmentId: 'all', // 'all' or specific environment id
   selectedHour: null,
   filter: 'all', // 'all' | 'upcoming' | 'once' | 'runs' | 'paused'
   query: '',
   openBots: new Set(),
   openBotsInitialized: false,
-  confirmRunId: null,
+  confirmRunKey: null,
   confirmTimer: null,
-  runningIds: new Set(),
+  runningKeys: new Set(),
   toast: null, // { kind: 'ok' | 'error', text: string }
   toastTimer: null,
   refreshIntervalSec: 60,
@@ -577,6 +610,14 @@ function statusClass(status) {
   return 'other'
 }
 
+function isFailedStatus(status) {
+  return statusClass(status) === 'fail'
+}
+
+function isActiveStatus(status) {
+  return statusClass(status) === 'disp'
+}
+
 function statusLabel(status) {
   const s = String(status || '').toLowerCase()
   if (s === 'completed' || s === 'succeeded' || s === 'ok') return t('stCompleted')
@@ -624,7 +665,7 @@ function showToast(kind, text) {
 }
 
 function clearRunConfirm() {
-  state.confirmRunId = null
+  state.confirmRunKey = null
   if (state.confirmTimer) {
     clearTimeout(state.confirmTimer)
     state.confirmTimer = null
@@ -637,19 +678,165 @@ function persistOpenBots() {
   }
 }
 
-function renderRunButton(automationId, canRun) {
-  const isRunning = state.runningIds.has(automationId)
-  const isConfirming = state.confirmRunId === automationId
+function persistSelectedEnvironment() {
+  if (typeof window.orca !== 'undefined' && window.orca.storage) {
+    window.orca.storage.set('selectedEnvironmentId', state.selectedEnvironmentId).catch(() => {})
+  }
+}
+
+function runCompositeKey(envId, automationId) {
+  return `${envId || 'local'}:${automationId}`
+}
+
+function formatHostTag(targetHost, targetType) {
+  if (!targetHost) return ''
+  const prefix = targetType && targetType !== 'local' ? `${targetType.toUpperCase()} · ` : ''
+  const label = targetHost.toLowerCase().startsWith(`${(targetType || '').toLowerCase()}:`)
+    ? targetHost.slice(targetType.length + 1)
+    : targetHost
+  return `<span class="ac-host-tag mono" title="${esc(targetHost)}">${esc(prefix + label)}</span>`
+}
+
+function deriveScopedSnapshot(snap, envId, nowHour) {
+  const environments = Array.isArray(snap.environments) ? snap.environments : []
+  if (!envId || envId === 'all' || environments.length <= 1) {
+    return snap
+  }
+
+  const envObj = environments.find((e) => e.id === envId)
+  if (!envObj) return snap
+
+  const matchEnv = (item) => (item.environmentId || 'local') === envId
+
+  const hourBuckets = (snap.hourBuckets || []).map((b) => {
+    const triggers = (b.triggers || []).filter(matchEnv)
+    const minCounts = new Map()
+    let sameMinuteCollision = false
+    for (const trig of triggers) {
+      const next = (minCounts.get(trig.minute) || 0) + 1
+      minCounts.set(trig.minute, next)
+      if (next >= 2) sameMinuteCollision = true
+    }
+    return {
+      hour: b.hour,
+      count: triggers.length,
+      sameMinuteCollision,
+      triggers
+    }
+  })
+
+  let todayTriggerCount = 0
+  let peakHour = nowHour
+  let peakHourCount = 0
+  for (const b of hourBuckets) {
+    todayTriggerCount += b.count
+    if (b.count > peakHourCount) {
+      peakHourCount = b.count
+      peakHour = b.hour
+    }
+  }
+
+  const upcoming = (snap.upcoming || []).filter(matchEnv)
+  const onceQueue = (snap.onceQueue || []).filter(matchEnv)
+  const botGroups = (snap.botGroups || []).filter(matchEnv)
+  const paused = (snap.paused || []).filter(matchEnv)
+  const recentRuns = (snap.recentRuns || []).filter(matchEnv)
+  const recentFailedCount = recentRuns.filter((r) => isFailedStatus(r.status)).length
+
+  const enabledCount = envObj.enabledCount ?? botGroups.reduce((s, g) => s + g.automationCount, 0)
+  const totalCount = envObj.totalCount ?? enabledCount + paused.length
+  const liveRunningCount =
+    envObj.liveRunningCount ??
+    botGroups.reduce(
+      (s, g) => s + g.automations.filter((a) => isActiveStatus(a.lastRunStatus)).length,
+      0
+    )
+
+  return {
+    ...snap,
+    summary: {
+      enabledCount,
+      totalCount,
+      pausedCount: paused.length,
+      onceCount: onceQueue.length,
+      liveRunningCount,
+      todayTriggerCount,
+      peakHour,
+      peakHourCount,
+      recentFailedCount
+    },
+    hourBuckets,
+    upcoming,
+    onceQueue,
+    botGroups,
+    paused,
+    recentRuns
+  }
+}
+
+function renderEnvironmentBar(snap) {
+  const envs = Array.isArray(snap.environments) ? snap.environments : []
+  if (envs.length <= 1) return ''
+
+  const totalEnabled = envs.reduce((s, e) => s + (e.enabledCount || 0), 0)
+  const allActive = state.selectedEnvironmentId === 'all'
+
+  const envPills = envs
+    .map((e) => {
+      const isActive = state.selectedEnvironmentId === e.id
+      const isOffline = e.status !== 'online'
+      const label = e.name || (e.id === 'local' ? t('envLocalTag') : e.id)
+      const countText = isOffline ? t('envOffline') : String(e.enabledCount ?? 0)
+      const tip = isOffline
+        ? `${label} — ${e.error || t('envOffline')}`
+        : `${label} (${e.platform || e.kind}) · ${e.enabledCount}/${e.totalCount}`
+      return `
+        <button
+          type="button"
+          class="ac-env-pill${isActive ? ' active' : ''}${isOffline ? ' offline' : ''}"
+          data-env-select="${esc(e.id)}"
+          title="${esc(tip)}"
+          aria-pressed="${isActive}"
+        >
+          <span class="ac-env-dot${isOffline ? ' offline' : ''}"></span>
+          <span class="ac-env-name">${esc(label)}</span>
+          <span class="ac-env-cnt mono">${esc(countText)}</span>
+        </button>`
+    })
+    .join('')
+
+  return `
+    <nav class="ac-env-bar" aria-label="${esc(t('envSwitcherAria'))}">
+      <button
+        type="button"
+        class="ac-env-pill${allActive ? ' active' : ''}"
+        data-env-select="all"
+        aria-pressed="${allActive}"
+      >
+        <span class="ac-env-dot all"></span>
+        <span class="ac-env-name">${esc(t('envAllMachines'))}</span>
+        <span class="ac-env-cnt mono">${totalEnabled}</span>
+      </button>
+      ${envPills}
+    </nav>`
+}
+
+function renderRunButton(automationId, environmentId, environmentName, canRun) {
+  const envId = environmentId || 'local'
+  const key = runCompositeKey(envId, automationId)
+  const isRunning = state.runningKeys.has(key)
+  const isConfirming = state.confirmRunKey === key
   if (!canRun) {
     return `<button class="ac-run-btn" type="button" disabled title="${esc(t('runTipDisabled'))}">${esc(t('runBtn'))}</button>`
   }
   if (isRunning) {
     return `<button class="ac-run-btn busy" type="button" disabled>${esc(t('runBtnBusy'))}</button>`
   }
+  const machineSuffix = envId !== 'local' && environmentName ? ` (@${environmentName})` : ''
   if (isConfirming) {
-    return `<button class="ac-run-btn confirm" type="button" data-run-id="${esc(automationId)}" title="${esc(t('runTipConfirm'))}">${esc(t('runBtnConfirm'))}</button>`
+    return `<button class="ac-run-btn confirm" type="button" data-run-id="${esc(automationId)}" data-env-id="${esc(envId)}" title="${esc(t('runTipConfirm') + machineSuffix)}">${esc(t('runBtnConfirm'))}</button>`
   }
-  return `<button class="ac-run-btn" type="button" data-run-id="${esc(automationId)}" title="${esc(t('runTipSafe'))}">${esc(t('runBtn'))}</button>`
+  return `<button class="ac-run-btn" type="button" data-run-id="${esc(automationId)}" data-env-id="${esc(envId)}" title="${esc(t('runTipSafe') + machineSuffix)}">${esc(t('runBtn'))}</button>`
 }
 
 function renderSparkline(statuses) {
@@ -667,7 +854,7 @@ function renderSparkline(statuses) {
   return `<span class="ac-spark" title="${esc(t('sparklineTitle'))}">${bars.join('')}</span>`
 }
 
-function renderTaskRow(item, canRun, options = {}) {
+function renderTaskRow(item, canRun, showEnvBadge, options = {}) {
   const isPaused = !item.enabled
   const cdClass = isPaused ? 'paused' : item.kind === 'once' ? 'once' : ''
   const cdText = isPaused ? t('pausedBadge') : formatCountdown(item.nextTs)
@@ -677,6 +864,12 @@ function renderTaskRow(item, canRun, options = {}) {
     '<span class="ac-sep">·</span>',
     `<span class="mono">${esc(options.showSchedule ? item.scheduleHuman : item.nextLabel)}</span>`
   ]
+  if (showEnvBadge && item.environmentName) {
+    subParts.push(`<span class="ac-env-tag mono" title="${esc(item.environmentName)}">@${esc(item.environmentName)}</span>`)
+  }
+  if (item.targetHost) {
+    subParts.push(formatHostTag(item.targetHost, item.targetType))
+  }
   if (!isPaused && !options.showSchedule) {
     subParts.push('<span class="ac-sep">·</span>')
     subParts.push(`<span>${esc(item.kind === 'once' ? t('onceKind') : t('recurringKind'))}</span>`)
@@ -692,17 +885,17 @@ function renderTaskRow(item, canRun, options = {}) {
         <div class="ac-row-name" title="${esc(item.name)}">${esc(item.name)}</div>
         <div class="ac-row-sub">${subParts.join('')}</div>
       </div>
-      ${isPaused ? '' : renderRunButton(item.id, canRun)}
+      ${isPaused ? '' : renderRunButton(item.id, item.environmentId, item.environmentName, canRun)}
     </div>`
 }
 
-function renderBotFleet(botGroups, canRun, q) {
+function renderBotFleet(botGroups, canRun, showEnvBadge, q) {
   const filteredGroups = botGroups
     .map((g) => {
       if (!q) return g
-      if (matchesQuery([g.bot], q)) return g
+      if (matchesQuery([g.bot, g.environmentName], q)) return g
       const matchedAutos = g.automations.filter((a) =>
-        matchesQuery([a.name, a.bot, a.schedule, a.scheduleHuman], q)
+        matchesQuery([a.name, a.bot, a.environmentName, a.targetHost, a.schedule, a.scheduleHuman], q)
       )
       if (matchedAutos.length === 0) return null
       return { ...g, automations: matchedAutos, automationCount: matchedAutos.length }
@@ -715,7 +908,8 @@ function renderBotFleet(botGroups, canRun, q) {
 
   return filteredGroups
     .map((g) => {
-      const isOpen = Boolean(q) || state.openBots.has(g.bot)
+      const groupKey = g.key || `${g.environmentId || 'local'}:${g.bot}`
+      const isOpen = Boolean(q) || state.openBots.has(groupKey) || state.openBots.has(g.bot)
       const col = getBotColor(g.bot)
       const subRows = g.automations
         .map((a) => {
@@ -729,23 +923,25 @@ function renderBotFleet(botGroups, canRun, q) {
                 <div class="ac-subtask-name" title="${esc(a.name)}">
                   <span class="ac-st-dot ${stCls}" title="${esc(stTitle)}"></span>
                   <span class="ac-subtask-name-txt">${esc(a.name)}</span>
+                  ${a.targetHost ? formatHostTag(a.targetHost, a.targetType) : ''}
                 </div>
                 <div class="ac-subtask-meta mono">
                   <span>${esc(a.scheduleHuman)}</span>
                   ${a.nextLabel && a.nextLabel !== '--' ? `<span>· ${esc(t('nextPrefix'))}${esc(a.nextLabel)}</span>` : ''}
                 </div>
               </div>
-              ${renderRunButton(a.id, canRun)}
+              ${renderRunButton(a.id, a.environmentId, a.environmentName, canRun)}
             </div>`
         })
         .join('')
 
       return `
-        <div class="ac-bot-grp${isOpen ? ' open' : ''}" data-bot-group="${esc(g.bot)}">
-          <button class="ac-bot-hdr" type="button" data-toggle-bot="${esc(g.bot)}" aria-expanded="${isOpen}">
+        <div class="ac-bot-grp${isOpen ? ' open' : ''}" data-bot-group="${esc(groupKey)}">
+          <button class="ac-bot-hdr" type="button" data-toggle-bot="${esc(groupKey)}" aria-expanded="${isOpen}">
             <div class="ac-bot-left">
               <span class="ac-dot" style="background:${col}"></span>
               <span class="ac-bot-name">${esc(g.bot)}</span>
+              ${showEnvBadge && g.environmentName ? `<span class="ac-env-tag mono">@${esc(g.environmentName)}</span>` : ''}
               <span class="ac-bot-cnt mono">${g.automationCount}${esc(t('jobsUnit'))}</span>
             </div>
             <div class="ac-bot-right">
@@ -760,9 +956,9 @@ function renderBotFleet(botGroups, canRun, q) {
     .join('')
 }
 
-function renderRecentRuns(runs, q) {
+function renderRecentRuns(runs, showEnvBadge, q) {
   const filtered = runs.filter((r) =>
-    matchesQuery([r.automationName, r.bot, r.status, r.error, r.outputPreview], q)
+    matchesQuery([r.automationName, r.bot, r.environmentName, r.status, r.error, r.outputPreview], q)
   )
   if (filtered.length === 0) {
     return `<div class="ac-empty-box">${esc(t('emptyRuns'))}</div>`
@@ -783,7 +979,10 @@ function renderRecentRuns(runs, q) {
                 <span class="mono" style="font-size:10px;color:var(--ac-fg-dim);flex-shrink:0">${esc(r.timeLabel)}</span>
               </div>
               <div class="ac-run-meta">
-                <span style="color:${botCol};font-weight:500">${esc(r.bot)}</span>
+                <span style="display:inline-flex;align-items:center;gap:5px;min-width:0">
+                  <span style="color:${botCol};font-weight:500">${esc(r.bot)}</span>
+                  ${showEnvBadge && r.environmentName ? `<span class="ac-env-tag mono">@${esc(r.environmentName)}</span>` : ''}
+                </span>
                 <span class="mono">${r.runNumber ? `#${r.runNumber}` : ''}${r.trigger ? ` · ${esc(r.trigger)}` : ''}</span>
               </div>
               ${r.error ? `<div class="ac-run-error">${esc(r.error)}</div>` : ''}
@@ -794,7 +993,7 @@ function renderRecentRuns(runs, q) {
     </div>`
 }
 
-function renderHeatmap(snap, nowHour) {
+function renderHeatmap(snap, nowHour, showEnvBadge) {
   const buckets = snap.hourBuckets || []
   const maxCount = Math.max(snap.summary.peakHourCount || 0, 1)
   const selectedHour =
@@ -845,8 +1044,10 @@ function renderHeatmap(snap, nowHour) {
           return `
             <div class="ac-hd-row">
               <span class="ac-hd-time mono${isCollide ? ' collide' : ''}">${esc(tItem.timeLabel)}</span>
+              ${showEnvBadge && tItem.environmentName ? `<span class="ac-env-tag mono" title="${esc(tItem.environmentName)}">@${esc(tItem.environmentName)}</span>` : ''}
               <span class="ac-bot-tag" style="color:${col}" title="${esc(tItem.bot)}">${esc(tItem.bot)}</span>
               <span class="ac-hd-name" title="${esc(tItem.name)}">${esc(tItem.name)}</span>
+              ${tItem.targetHost ? formatHostTag(tItem.targetHost, 'ssh') : ''}
               ${tItem.kind === 'once' ? `<span class="ac-once-mini">${esc(t('onceMini'))}</span>` : ''}
             </div>`
         })
@@ -899,20 +1100,34 @@ function render() {
     return
   }
 
-  const snap = state.snapshot
+  const rawSnap = state.snapshot
+  const envs = Array.isArray(rawSnap.environments) ? rawSnap.environments : []
+  if (
+    state.selectedEnvironmentId !== 'all' &&
+    !envs.some((e) => e.id === state.selectedEnvironmentId)
+  ) {
+    state.selectedEnvironmentId = 'all'
+  }
+
+  const clock = getNowClock(rawSnap.timezone)
+  const snap = deriveScopedSnapshot(rawSnap, state.selectedEnvironmentId, clock.hour)
   const sum = snap.summary
-  const clock = getNowClock(snap.timezone)
   const canRun = snap.source === 'cli-enriched'
+  const showEnvBadge = envs.length > 1 && state.selectedEnvironmentId === 'all'
+  const selectedEnvObj =
+    state.selectedEnvironmentId !== 'all'
+      ? envs.find((e) => e.id === state.selectedEnvironmentId) || null
+      : null
   const q = state.query.trim()
 
   const filteredUpcoming = snap.upcoming.filter((a) =>
-    matchesQuery([a.name, a.bot, a.schedule, a.scheduleHuman], q)
+    matchesQuery([a.name, a.bot, a.environmentName, a.targetHost, a.schedule, a.scheduleHuman], q)
   )
   const filteredOnce = snap.onceQueue.filter((a) =>
-    matchesQuery([a.name, a.bot, a.nextLabel], q)
+    matchesQuery([a.name, a.bot, a.environmentName, a.targetHost, a.nextLabel], q)
   )
   const filteredPaused = snap.paused.filter((a) =>
-    matchesQuery([a.name, a.bot, a.schedule, a.scheduleHuman], q)
+    matchesQuery([a.name, a.bot, a.environmentName, a.targetHost, a.schedule, a.scheduleHuman], q)
   )
 
   const sourceLabel = snap.source === 'cli-enriched' ? 'CLI' : 'Host'
@@ -926,7 +1141,7 @@ function render() {
   if (state.filter === 'all') {
     const previewNext = filteredUpcoming.slice(0, 6)
     const nextRowsHtml = previewNext.length
-      ? previewNext.map((a) => renderTaskRow(a, canRun)).join('')
+      ? previewNext.map((a) => renderTaskRow(a, canRun, showEnvBadge)).join('')
       : `<div class="ac-empty-box">${esc(t('emptyNextUp'))}</div>`
 
     const showMoreBtn =
@@ -948,7 +1163,7 @@ function render() {
             <span>${esc(t('secBotFleet'))}</span>
             <span class="ac-sec-meta">${sum.pausedCount}${esc(t('pausedCountSuffix'))}</span>
           </div>
-          ${renderBotFleet(snap.botGroups, canRun, q)}
+          ${renderBotFleet(snap.botGroups, canRun, showEnvBadge, q)}
         </div>
       </div>`
   } else if (state.filter === 'upcoming') {
@@ -960,7 +1175,7 @@ function render() {
       <div class="ac-list">
         ${
           filteredUpcoming.length
-            ? filteredUpcoming.map((a) => renderTaskRow(a, canRun)).join('')
+            ? filteredUpcoming.map((a) => renderTaskRow(a, canRun, showEnvBadge)).join('')
             : `<div class="ac-empty-box">${esc(t('emptyNextUp'))}</div>`
         }
       </div>`
@@ -973,7 +1188,7 @@ function render() {
       <div class="ac-list">
         ${
           filteredOnce.length
-            ? filteredOnce.map((a) => renderTaskRow(a, canRun)).join('')
+            ? filteredOnce.map((a) => renderTaskRow(a, canRun, showEnvBadge)).join('')
             : `<div class="ac-empty-box">${esc(t('emptyOnce'))}</div>`
         }
       </div>`
@@ -983,7 +1198,7 @@ function render() {
         <span>${esc(t('secRuns'))}</span>
         <span class="ac-sec-meta mono">${esc(t('latestPrefix'))}${snap.recentRuns.length}${esc(t('itemsUnit'))}${sum.recentFailedCount > 0 ? ` · ${sum.recentFailedCount}${esc(t('failedCountSuffix'))}` : ''}</span>
       </div>
-      ${renderRecentRuns(snap.recentRuns, q)}`
+      ${renderRecentRuns(snap.recentRuns, showEnvBadge, q)}`
   } else if (state.filter === 'paused') {
     mainBodyHtml = `
       <div class="ac-sec-hdr">
@@ -993,7 +1208,9 @@ function render() {
       <div class="ac-list">
         ${
           filteredPaused.length
-            ? filteredPaused.map((a) => renderTaskRow(a, false, { showSchedule: true })).join('')
+            ? filteredPaused
+                .map((a) => renderTaskRow(a, false, showEnvBadge, { showSchedule: true }))
+                .join('')
             : `<div class="ac-empty-box">${esc(t('emptyPaused'))}</div>`
         }
       </div>`
@@ -1002,6 +1219,11 @@ function render() {
   const hostFallbackBanner =
     snap.source === 'host-api'
       ? `<div class="ac-banner warn">${esc(t('hostFallbackBanner'))}</div>`
+      : ''
+
+  const offlineEnvBanner =
+    selectedEnvObj && selectedEnvObj.status !== 'online'
+      ? `<div class="ac-banner warn">${esc(t('envOfflineBannerPrefix'))}${esc(selectedEnvObj.name)}${selectedEnvObj.error ? ` — ${esc(selectedEnvObj.error)}` : ''}</div>`
       : ''
 
   const toastBanner = state.toast
@@ -1039,7 +1261,9 @@ function render() {
       </div>
     </header>
 
+    ${renderEnvironmentBar(rawSnap)}
     ${hostFallbackBanner}
+    ${offlineEnvBanner}
     ${toastBanner}
 
     <section class="ac-kpis" aria-label="${esc(t('kpiAria'))}">
@@ -1061,7 +1285,7 @@ function render() {
       </button>
     </section>
 
-    ${renderHeatmap(snap, clock.hour)}
+    ${renderHeatmap(snap, clock.hour, showEnvBadge)}
 
     <section class="ac-controls">
       <div class="ac-search-wrap">
@@ -1141,6 +1365,18 @@ function bindEvents() {
     })
   }
 
+  appEl.querySelectorAll('[data-env-select]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextEnv = btn.dataset.envSelect || 'all'
+      if (nextEnv === state.selectedEnvironmentId) return
+      clearRunConfirm()
+      state.selectedEnvironmentId = nextEnv
+      state.selectedHour = null
+      persistSelectedEnvironment()
+      render()
+    })
+  })
+
   appEl.querySelectorAll('[data-hour]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.selectedHour = Number(btn.dataset.hour)
@@ -1169,7 +1405,9 @@ function bindEvents() {
         state.filter = 'runs'
         render()
       } else if (k === 'peak' && state.snapshot) {
-        state.selectedHour = state.snapshot.summary.peakHour
+        const clock = getNowClock(state.snapshot.timezone)
+        const scoped = deriveScopedSnapshot(state.snapshot, state.selectedEnvironmentId, clock.hour)
+        state.selectedHour = scoped.summary.peakHour
         render()
       }
     })
@@ -1177,9 +1415,9 @@ function bindEvents() {
 
   appEl.querySelectorAll('[data-toggle-bot]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const bot = btn.dataset.toggleBot
-      if (state.openBots.has(bot)) state.openBots.delete(bot)
-      else state.openBots.add(bot)
+      const botKey = btn.dataset.toggleBot
+      if (state.openBots.has(botKey)) state.openBots.delete(botKey)
+      else state.openBots.add(botKey)
       persistOpenBots()
       render()
     })
@@ -1189,30 +1427,34 @@ function bindEvents() {
     btn.addEventListener('click', (e) => {
       e.stopPropagation()
       const id = btn.dataset.runId
-      if (!id || state.runningIds.has(id)) return
-      if (state.confirmRunId !== id) {
+      const envId = btn.dataset.envId || 'local'
+      const key = runCompositeKey(envId, id)
+      if (!id || state.runningKeys.has(key)) return
+      if (state.confirmRunKey !== key) {
         clearRunConfirm()
-        state.confirmRunId = id
+        state.confirmRunKey = key
         state.confirmTimer = setTimeout(() => {
-          state.confirmRunId = null
+          state.confirmRunKey = null
           render()
         }, 4000)
         render()
         return
       }
       clearRunConfirm()
-      void triggerRunNow(id)
+      void triggerRunNow(id, envId)
     })
   })
 }
 
-async function triggerRunNow(automationId) {
+async function triggerRunNow(automationId, environmentId = 'local') {
   if (typeof window.orca === 'undefined') return
-  state.runningIds.add(automationId)
+  const key = runCompositeKey(environmentId, automationId)
+  state.runningKeys.add(key)
   render()
   try {
     const res = await window.orca.plugin.request('runNow', {
       automationId,
+      environmentId,
       locale: getLang()
     })
     if (res && res.ok) {
@@ -1224,7 +1466,7 @@ async function triggerRunNow(automationId) {
   } catch (err) {
     showToast('error', `${t('toastFailed')}: ${err && err.message ? err.message : String(err)}`)
   } finally {
-    state.runningIds.delete(automationId)
+    state.runningKeys.delete(key)
     render()
   }
 }
@@ -1236,7 +1478,7 @@ function applySnapshot(snap) {
     state.selectedHour = snap.summary.peakHour
   }
   if (!state.openBotsInitialized && snap && Array.isArray(snap.botGroups) && snap.botGroups.length > 0) {
-    state.openBots.add(snap.botGroups[0].bot)
+    state.openBots.add(snap.botGroups[0].key || `${snap.botGroups[0].environmentId || 'local'}:${snap.botGroups[0].bot}`)
     state.openBotsInitialized = true
   }
   render()
@@ -1311,6 +1553,7 @@ async function bootstrap() {
       if (preview.lang) state.previewLang = preview.lang
       if (preview.theme) applyTheme(preview.theme)
       if (preview.filter) state.filter = preview.filter
+      if (preview.selectedEnvironmentId) state.selectedEnvironmentId = preview.selectedEnvironmentId
       if (typeof preview.selectedHour === 'number') state.selectedHour = preview.selectedHour
       if (Array.isArray(preview.openBots)) {
         state.openBots = new Set(preview.openBots)
@@ -1338,13 +1581,15 @@ async function bootstrap() {
 
   // Read plugin settings & persisted UI preferences
   try {
-    const [langVal, intervalVal, showPausedVal, savedOpenBots, cachedSnap] = await Promise.all([
-      window.orca.settings.get('language').catch(() => 'auto'),
-      window.orca.settings.get('refreshIntervalSeconds').catch(() => 60),
-      window.orca.settings.get('showPausedByDefault').catch(() => false),
-      window.orca.storage.get('openBots').catch(() => null),
-      window.orca.storage.get('lastSnapshot').catch(() => null)
-    ])
+    const [langVal, intervalVal, showPausedVal, savedOpenBots, savedEnvId, cachedSnap] =
+      await Promise.all([
+        window.orca.settings.get('language').catch(() => 'auto'),
+        window.orca.settings.get('refreshIntervalSeconds').catch(() => 60),
+        window.orca.settings.get('showPausedByDefault').catch(() => false),
+        window.orca.storage.get('openBots').catch(() => null),
+        window.orca.storage.get('selectedEnvironmentId').catch(() => 'all'),
+        window.orca.storage.get('lastSnapshot').catch(() => null)
+      ])
 
     if (typeof langVal === 'string' && langVal) {
       state.languageSetting = langVal
@@ -1354,6 +1599,9 @@ async function bootstrap() {
     }
     if (showPausedVal === true) {
       state.filter = 'paused'
+    }
+    if (typeof savedEnvId === 'string' && savedEnvId) {
+      state.selectedEnvironmentId = savedEnvId
     }
     if (Array.isArray(savedOpenBots)) {
       state.openBots = new Set(savedOpenBots.filter((v) => typeof v === 'string'))
@@ -1388,6 +1636,8 @@ async function bootstrap() {
             }
           })
           .catch(() => {})
+      } else if (key === 'includeRemoteEnvironments' || key === 'remoteTimeoutSeconds') {
+        void fetchSnapshot(true)
       }
     })
   }

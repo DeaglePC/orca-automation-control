@@ -1,8 +1,12 @@
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { afterEach, assert, describe, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from '../src/worker.ts'
 import type { RunNowOutput, SnapshotData } from '../src/protocol.ts'
 
 const ORIGINAL_ORCA_CLI = process.env.ORCA_CLI_COMMAND
+const tempDirs: string[] = []
 
 afterEach(() => {
   if (ORIGINAL_ORCA_CLI === undefined) {
@@ -10,7 +14,120 @@ afterEach(() => {
   } else {
     process.env.ORCA_CLI_COMMAND = ORIGINAL_ORCA_CLI
   }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) rmSync(dir, { recursive: true, force: true })
+  }
 })
+
+function createMockCliExecutable(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ac-mock-orca-'))
+  tempDirs.push(dir)
+  const scriptPath = path.join(dir, 'orca-mock.mjs')
+  const script = `#!/usr/bin/env node
+const args = process.argv.slice(2);
+const envIdx = args.indexOf('--environment');
+const envId = envIdx >= 0 ? args[envIdx + 1] : 'local';
+
+if (args[0] === 'host' && args[1] === 'list') {
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      hosts: [
+        { kind: 'local', id: 'local', name: 'this machine', machineName: 'HomeMacMini', platform: 'darwin' },
+        { kind: 'ssh', id: 'ssh-eu-1', name: 'prod-eu-01', sshHost: 'eu.example.com' }
+      ]
+    }
+  }));
+  process.exit(0);
+}
+
+if (args[0] === 'environment' && args[1] === 'list') {
+  console.log(JSON.stringify({
+    ok: true,
+    result: {
+      environments: [
+        { id: 'env-gpu-01', name: 'gpu-box-01', platform: 'linux' },
+        { id: 'env-offline-02', name: 'offline-vm', platform: 'linux' }
+      ]
+    }
+  }));
+  process.exit(0);
+}
+
+if (envId === 'env-offline-02') {
+  console.error('remote runtime unreachable');
+  process.exit(1);
+}
+
+if (args[0] === 'automations' && args[1] === 'list') {
+  if (envId === 'env-gpu-01') {
+    console.log(JSON.stringify({
+      ok: true,
+      result: {
+        automations: [
+          {
+            id: 'remote-auto-001',
+            name: 'Nightly Eval Sweep',
+            bot: { botId: 'bot-gpu' },
+            rrule: '0 10 * * *',
+            timezone: 'Asia/Shanghai',
+            enabled: true
+          }
+        ]
+      }
+    }));
+  } else {
+    console.log(JSON.stringify({
+      ok: true,
+      result: {
+        automations: [
+          {
+            id: 'local-auto-001',
+            name: 'Local Fleet Check',
+            bot: { botId: 'bot-local' },
+            executionTargetType: 'ssh',
+            executionTargetId: 'ssh-eu-1',
+            rrule: '0 9 * * *',
+            timezone: 'Asia/Shanghai',
+            enabled: true
+          }
+        ]
+      }
+    }));
+  }
+  process.exit(0);
+}
+
+if (args[0] === 'bot' && args[1] === 'list') {
+  const bots = envId === 'env-gpu-01'
+    ? [{ id: 'bot-gpu', name: 'gpu-trainer' }]
+    : [{ id: 'bot-local', name: 'orion-ops' }];
+  console.log(JSON.stringify({ ok: true, result: { bots } }));
+  process.exit(0);
+}
+
+if (args[0] === 'automations' && args[1] === 'runs') {
+  console.log(JSON.stringify({ ok: true, result: { runs: [] } }));
+  process.exit(0);
+}
+
+if (args[0] === 'automations' && args[1] === 'run') {
+  const targetId = args[2];
+  console.log(JSON.stringify({
+    ok: true,
+    result: { runId: 'run-' + envId + '-' + targetId }
+  }));
+  process.exit(0);
+}
+
+console.error('unexpected args: ' + args.join(' '));
+process.exit(1);
+`
+  writeFileSync(scriptPath, script, 'utf8')
+  chmodSync(scriptPath, 0o755)
+  return scriptPath
+}
 
 describe('worker', () => {
   test('falls back gracefully to Host API automation.list when CLI is unavailable', async () => {
@@ -27,7 +144,7 @@ describe('worker', () => {
               prompt: 'generate report',
               promptTruncated: false,
               projectId: null,
-              hostId: 'local',
+              hostId: 'ssh:prod-eu',
               workspaceId: null,
               workspaceMode: 'existing',
               schedule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
@@ -52,6 +169,7 @@ describe('worker', () => {
     assert.equal(snap.summary.totalCount, 1)
     assert.equal(snap.summary.peakHour, 9)
     assert.equal(snap.summary.peakHourCount, 1)
+    assert.equal(snap.upcoming[0].targetHost, 'ssh:prod-eu')
     assert.equal(host.callsOf('automation.list').length, 1)
     assert.ok(host.data().storage.lastSnapshot)
     assert.deepEqual(worker.refusals, [])
@@ -65,7 +183,45 @@ describe('worker', () => {
     await worker.deactivate()
   })
 
-  test('strictly validates automationId before invoking runNow', async () => {
+  test('discovers paired remote Orca environments, handles offline nodes, and routes remote runNow', async () => {
+    process.env.ORCA_CLI_COMMAND = createMockCliExecutable()
+
+    const host = mockHost()
+    const worker = await mountWorker(main, { host })
+    const snap = (await worker.request('snapshot', { force: true, locale: 'en' })) as SnapshotData
+
+    assert.equal(snap.source, 'cli-enriched')
+    assert.equal(snap.environments.length, 3)
+
+    const localEnv = snap.environments.find((e) => e.id === 'local')
+    const gpuEnv = snap.environments.find((e) => e.id === 'env-gpu-01')
+    const offlineEnv = snap.environments.find((e) => e.id === 'env-offline-02')
+
+    assert.ok(localEnv && localEnv.name === 'HomeMacMini' && localEnv.status === 'online')
+    assert.ok(gpuEnv && gpuEnv.name === 'gpu-box-01' && gpuEnv.status === 'online' && gpuEnv.enabledCount === 1)
+    assert.ok(offlineEnv && offlineEnv.status === 'offline' && offlineEnv.error?.includes('unreachable'))
+
+    assert.equal(snap.summary.enabledCount, 2)
+    const localAuto = snap.upcoming.find((a) => a.id === 'local-auto-001')
+    const remoteAuto = snap.upcoming.find((a) => a.id === 'remote-auto-001')
+    assert.equal(localAuto?.targetHost, 'prod-eu-01')
+    assert.equal(remoteAuto?.environmentId, 'env-gpu-01')
+    assert.equal(remoteAuto?.bot, 'gpu-trainer')
+
+    // Trigger remote runNow with --environment routing
+    const runRes = (await worker.request('runNow', {
+      automationId: 'remote-auto-001',
+      environmentId: 'env-gpu-01',
+      locale: 'en'
+    })) as RunNowOutput
+    assert.equal(runRes.ok, true)
+    assert.equal(runRes.runId, 'run-env-gpu-01-remote-auto-001')
+
+    assert.deepEqual(worker.refusals, [])
+    await worker.deactivate()
+  })
+
+  test('strictly validates automationId and environmentId before invoking runNow', async () => {
     const host = mockHost()
     const worker = await mountWorker(main, { host })
 
@@ -77,9 +233,27 @@ describe('worker', () => {
       assert.equal(res.message, 'Invalid automation ID')
     }
 
+    const badEnvIds = ['--help', 'env with space', 'env;rm -rf', '../escape', ' leading']
+    for (const badEnv of badEnvIds) {
+      const res = (await worker.request('runNow', {
+        automationId: 'valid-auto-1234',
+        environmentId: badEnv,
+        locale: 'en'
+      })) as RunNowOutput
+      assert.equal(res.ok, false)
+      assert.equal(res.error, 'invalid_environment_id')
+      assert.equal(res.message, 'Invalid environment ID')
+    }
+
     const zhRes = (await worker.request('runNow', { automationId: 'bad', locale: 'zh-CN' })) as RunNowOutput
     assert.equal(zhRes.ok, false)
     assert.equal(zhRes.message, '无效的自动化任务 ID')
+
+    assert.equal(main.isValidEnvironmentId('local'), true)
+    assert.equal(main.isValidEnvironmentId('env-gpu-01'), true)
+    assert.equal(main.isValidEnvironmentId('relayed-wsl:Ubuntu-24.04'), true)
+    assert.equal(main.isValidEnvironmentId('--bad'), false)
+    assert.equal(main.isValidEnvironmentId('../bad'), false)
 
     assert.deepEqual(worker.refusals, [])
     await worker.deactivate()

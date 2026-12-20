@@ -1,5 +1,9 @@
 import { assert, describe, test } from 'orca/testing'
-import { buildSnapshot, normalizeHostApiAutomations } from '../src/snapshot.ts'
+import {
+  buildMultiEnvironmentSnapshot,
+  buildSnapshot,
+  normalizeHostApiAutomations
+} from '../src/snapshot.ts'
 
 const NOW_MS = Date.parse('2026-12-19T13:00:00+08:00')
 
@@ -158,6 +162,7 @@ describe('buildSnapshot', () => {
         id: 'h1',
         name: 'Host Fallback Job',
         agent: 'claude',
+        hostId: 'ssh:prod-eu',
         schedule: '0 9 * * *',
         timezone: 'Asia/Shanghai',
         enabled: true,
@@ -178,6 +183,125 @@ describe('buildSnapshot', () => {
     assert.equal(snap.summary.enabledCount, 1)
     assert.equal(snap.summary.todayTriggerCount, 1)
     assert.equal(snap.botGroups[0].bot, 'claude')
+    assert.equal(snap.upcoming[0].targetHost, 'ssh:prod-eu')
+    assert.equal(snap.upcoming[0].targetType, 'ssh')
     assert.equal(snap.recentRuns.length, 0)
+  })
+
+  test('aggregates local, remote online, and remote offline environments with SSH host resolution', () => {
+    const snap = buildMultiEnvironmentSnapshot({
+      source: 'cli-enriched',
+      remoteDiscoveryEnabled: true,
+      nowMs: NOW_MS,
+      timezone: 'Asia/Shanghai',
+      locale: 'en',
+      environments: [
+        {
+          id: 'local',
+          name: 'HomeMacMini',
+          kind: 'local',
+          platform: 'darwin',
+          status: 'online',
+          hosts: [
+            { id: 'ssh-eu-1', name: 'prod-eu-01', kind: 'ssh', sshHost: 'eu.example.com' }
+          ],
+          bots: [{ id: 'b-local', name: 'ops-bot' }],
+          automations: [
+            {
+              id: 'local-job-1',
+              name: 'Local SSH Deploy Check',
+              bot: { botId: 'b-local' },
+              executionTargetType: 'ssh',
+              executionTargetId: 'ssh-eu-1',
+              rrule: '0 9 * * *',
+              timezone: 'Asia/Shanghai',
+              enabled: true,
+              nextRunAt: Date.parse('2026-12-20T09:00:00+08:00')
+            }
+          ],
+          runs: [
+            {
+              id: 'run-local-1',
+              automationId: 'local-job-1',
+              runNumber: 5,
+              status: 'completed',
+              startedAt: NOW_MS - 300_000
+            }
+          ]
+        },
+        {
+          id: 'env-gpu-01',
+          name: 'gpu-box-01',
+          kind: 'remote',
+          platform: 'linux',
+          status: 'online',
+          bots: [{ id: 'b-remote', name: 'ops-bot' }],
+          automations: [
+            {
+              id: 'remote-job-1',
+              name: 'Remote Training Checkpoint',
+              bot: { botId: 'b-remote' },
+              rrule: '0 9 * * *',
+              timezone: 'Asia/Shanghai',
+              enabled: true,
+              nextRunAt: Date.parse('2026-12-20T09:00:00+08:00')
+            }
+          ],
+          runs: [
+            {
+              id: 'run-remote-1',
+              automationId: 'remote-job-1',
+              runNumber: 12,
+              status: 'dispatched',
+              startedAt: NOW_MS - 60_000
+            }
+          ]
+        },
+        {
+          id: 'env-staging-02',
+          name: 'staging-vm',
+          kind: 'remote',
+          platform: 'linux',
+          status: 'offline',
+          error: 'Connection timed out',
+          automations: []
+        }
+      ]
+    })
+
+    assert.equal(snap.environments.length, 3)
+    assert.equal(snap.environments[0].name, 'HomeMacMini')
+    assert.equal(snap.environments[0].enabledCount, 1)
+    assert.equal(snap.environments[1].name, 'gpu-box-01')
+    assert.equal(snap.environments[1].liveRunningCount, 1)
+    assert.equal(snap.environments[2].status, 'offline')
+    assert.equal(snap.environments[2].error, 'Connection timed out')
+
+    // Total across all machines
+    assert.equal(snap.summary.enabledCount, 2)
+    assert.equal(snap.summary.liveRunningCount, 1)
+    // Both fire at 09:00 -> same-minute collision detected across fleet
+    assert.equal(snap.hourBuckets[9].count, 2)
+    assert.equal(snap.hourBuckets[9].sameMinuteCollision, true)
+
+    // Friendly SSH host label resolved on local automation
+    const localItem = snap.upcoming.find((a) => a.id === 'local-job-1')
+    assert.ok(localItem)
+    assert.equal(localItem.targetHost, 'prod-eu-01')
+    assert.equal(localItem.targetType, 'ssh')
+    assert.equal(localItem.environmentName, 'HomeMacMini')
+
+    // Same bot name ("ops-bot") on two machines stays cleanly separated by composite key
+    assert.equal(snap.botGroups.length, 2)
+    assert.deepEqual(
+      snap.botGroups.map((g) => g.key).sort(),
+      ['env-gpu-01:ops-bot', 'local:ops-bot']
+    )
+
+    // Runs merged newest-first with environment attribution
+    assert.equal(snap.recentRuns[0].id, 'run-remote-1')
+    assert.equal(snap.recentRuns[0].environmentId, 'env-gpu-01')
+    assert.equal(snap.recentRuns[1].id, 'run-local-1')
+    assert.equal(snap.recentRuns[1].environmentId, 'local')
   })
 })

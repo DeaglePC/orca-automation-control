@@ -1,31 +1,52 @@
-// Automation Control worker: local Orca CLI enrichment with graceful Host API fallback.
+// Automation Control worker: local + paired remote Orca environment CLI enrichment
+// with graceful Host API fallback.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { JsonValue } from 'orca/host'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { WORKER_MESSAGES, type SupportedLocale, normalizeLocale } from './i18n.ts'
-import type { RunNowInput, RunNowOutput, SnapshotData } from './protocol.ts'
+import type { EnvironmentKind, RunNowInput, RunNowOutput, SnapshotData } from './protocol.ts'
 import {
   type CliAutomationRaw,
   type CliBotRaw,
+  type CliHostRaw,
   type CliRunRaw,
+  type EnvironmentRawInput,
   type HostApiAutomationRaw,
-  buildSnapshot,
+  buildMultiEnvironmentSnapshot,
   normalizeHostApiAutomations
 } from './snapshot.ts'
 
 const CLI_TIMEOUT_MS = 8_000
+const DEFAULT_REMOTE_TIMEOUT_MS = 8_000
 const RUN_NOW_TIMEOUT_MS = 15_000
 const MAX_CLI_BUFFER = 12 * 1024 * 1024
 const LAST_SNAPSHOT_KEY = 'lastSnapshot'
 
 const SAFE_AUTOMATION_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{3,127}$/
+const SAFE_ENV_ID_RE = /^(?:relayed-wsl:)?[a-zA-Z0-9][a-zA-Z0-9._:@/-]{0,127}$/
 
 const FALLBACK_ORCA_PATHS = [
   '/usr/local/bin/orca',
   '/opt/homebrew/bin/orca',
   '/Applications/Orca.app/Contents/Resources/cli/orca'
 ]
+
+interface CliEnvironmentRaw {
+  id?: string | null
+  name?: string | null
+  machineName?: string | null
+  platform?: string | null
+  selector?: string | null
+  kind?: string | null
+}
+
+interface DiscoveredEnvironment {
+  id: string
+  name: string
+  kind: EnvironmentKind
+  platform: string | null
+}
 
 export function resolveOrcaBinary(): string {
   const fromEnv = process.env.ORCA_CLI_COMMAND?.trim()
@@ -38,6 +59,15 @@ export function resolveOrcaBinary(): string {
 
 export function isValidAutomationId(id: unknown): id is string {
   return typeof id === 'string' && SAFE_AUTOMATION_ID_RE.test(id)
+}
+
+export function isValidEnvironmentId(id: unknown): id is string {
+  if (typeof id !== 'string') return false
+  const trimmed = id.trim()
+  if (!trimmed || trimmed !== id) return false
+  if (trimmed === 'local') return true
+  if (trimmed.includes('..') || trimmed.startsWith('-')) return false
+  return SAFE_ENV_ID_RE.test(trimmed)
 }
 
 function execOrcaJson(
@@ -110,15 +140,61 @@ async function resolveWorkerLocale(
   return 'en'
 }
 
-async function fetchViaCli(locale: SupportedLocale, signal?: AbortSignal): Promise<SnapshotData> {
+async function resolveRemoteSettings(
+  orca: OrcaWorkerApi
+): Promise<{ includeRemote: boolean; remoteTimeoutMs: number }> {
+  let includeRemote = true
+  let remoteTimeoutMs = DEFAULT_REMOTE_TIMEOUT_MS
+  try {
+    const [incVal, timeoutVal] = await Promise.all([
+      orca.settings.get('includeRemoteEnvironments').catch(() => true),
+      orca.settings.get('remoteTimeoutSeconds').catch(() => 8)
+    ])
+    if (typeof incVal === 'boolean') includeRemote = incVal
+    if (typeof timeoutVal === 'number' && Number.isFinite(timeoutVal)) {
+      remoteTimeoutMs = Math.max(3, Math.min(30, Math.round(timeoutVal))) * 1000
+    }
+  } catch {
+    // Use defaults if settings are unavailable
+  }
+  return { includeRemote, remoteTimeoutMs }
+}
+
+function envArgsFor(envId: string): string[] {
+  return envId === 'local' ? [] : ['--environment', envId]
+}
+
+async function fetchSingleEnvironmentViaCli(
+  env: DiscoveredEnvironment,
+  hosts: CliHostRaw[],
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<EnvironmentRawInput> {
+  const suffix = [...envArgsFor(env.id), '--json']
   const [autosRes, botsRes, runsRes] = await Promise.allSettled([
-    execOrcaJson(['automations', 'list', '--json'], CLI_TIMEOUT_MS, signal),
-    execOrcaJson(['bot', 'list', '--json'], CLI_TIMEOUT_MS, signal),
-    execOrcaJson(['automations', 'runs', '--limit', '100', '--json'], CLI_TIMEOUT_MS, signal)
+    execOrcaJson(['automations', 'list', ...suffix], timeoutMs, signal),
+    execOrcaJson(['bot', 'list', ...suffix], timeoutMs, signal),
+    execOrcaJson(['automations', 'runs', '--limit', '100', ...suffix], timeoutMs, signal)
   ])
 
   if (autosRes.status === 'rejected') {
-    throw autosRes.reason instanceof Error ? autosRes.reason : new Error(String(autosRes.reason))
+    const reason =
+      autosRes.reason instanceof Error ? autosRes.reason.message : String(autosRes.reason)
+    if (env.id === 'local') {
+      throw new Error(reason)
+    }
+    return {
+      id: env.id,
+      name: env.name,
+      kind: env.kind,
+      platform: env.platform,
+      status: 'offline',
+      error: reason.slice(0, 160),
+      automations: [],
+      bots: [],
+      runs: [],
+      hosts: []
+    }
   }
 
   const automations = unwrapArray<CliAutomationRaw>(autosRes.value, 'automations')
@@ -127,11 +203,142 @@ async function fetchViaCli(locale: SupportedLocale, signal?: AbortSignal): Promi
   const runs =
     runsRes.status === 'fulfilled' ? unwrapArray<CliRunRaw>(runsRes.value, 'runs') : []
 
-  return buildSnapshot({
+  return {
+    id: env.id,
+    name: env.name,
+    kind: env.kind,
+    platform: env.platform,
+    status: 'online',
     automations,
     bots,
     runs,
+    hosts
+  }
+}
+
+function discoverEnvironmentsFromCli(
+  hosts: CliHostRaw[],
+  savedEnvs: CliEnvironmentRaw[],
+  includeRemote: boolean
+): { localEnv: DiscoveredEnvironment; remoteEnvs: DiscoveredEnvironment[] } {
+  let localName = 'Local'
+  let localPlatform: string | null = process.platform || null
+
+  const remoteMap = new Map<string, DiscoveredEnvironment>()
+
+  for (const h of hosts) {
+    if (h.kind === 'local' || h.id === 'local') {
+      if (h.machineName?.trim()) localName = h.machineName.trim()
+      else if (h.name?.trim() && h.name.trim().toLowerCase() !== 'this machine') {
+        localName = h.name.trim()
+      }
+      if (h.platform?.trim()) localPlatform = h.platform.trim()
+      continue
+    }
+
+    if (!includeRemote) continue
+
+    const rawId =
+      h.kind === 'environment'
+        ? h.id?.trim() || ''
+        : h.selector?.trim().startsWith('relayed-wsl:')
+          ? h.selector.trim()
+          : h.id?.trim().startsWith('relayed-wsl:')
+            ? h.id.trim()
+            : ''
+
+    if (!rawId || rawId === 'local' || !isValidEnvironmentId(rawId)) continue
+
+    const kind: EnvironmentKind = rawId.startsWith('relayed-wsl:') ? 'wsl' : 'remote'
+    const name = h.machineName?.trim() || h.name?.trim() || h.distro?.trim() || rawId
+    remoteMap.set(rawId, {
+      id: rawId,
+      name,
+      kind,
+      platform: h.platform?.trim() || null
+    })
+  }
+
+  if (includeRemote) {
+    for (const e of savedEnvs) {
+      const id = e.id?.trim() || ''
+      if (!id || id === 'local' || !isValidEnvironmentId(id)) continue
+      const existing = remoteMap.get(id)
+      const name = e.name?.trim() || e.machineName?.trim() || existing?.name || id
+      remoteMap.set(id, {
+        id,
+        name,
+        kind: existing?.kind ?? (id.startsWith('relayed-wsl:') ? 'wsl' : 'remote'),
+        platform: e.platform?.trim() || existing?.platform || null
+      })
+    }
+  }
+
+  return {
+    localEnv: {
+      id: 'local',
+      name: localName,
+      kind: 'local',
+      platform: localPlatform
+    },
+    remoteEnvs: [...remoteMap.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+}
+
+async function fetchViaCli(
+  locale: SupportedLocale,
+  includeRemote: boolean,
+  remoteTimeoutMs: number,
+  signal?: AbortSignal
+): Promise<SnapshotData> {
+  const [hostListRes, envListRes] = await Promise.allSettled([
+    execOrcaJson(['host', 'list', '--include-wsl', '--json'], CLI_TIMEOUT_MS, signal),
+    includeRemote
+      ? execOrcaJson(['environment', 'list', '--json'], CLI_TIMEOUT_MS, signal)
+      : Promise.resolve({ environments: [] })
+  ])
+
+  const hosts =
+    hostListRes.status === 'fulfilled' ? unwrapArray<CliHostRaw>(hostListRes.value, 'hosts') : []
+  const savedEnvs =
+    envListRes.status === 'fulfilled'
+      ? unwrapArray<CliEnvironmentRaw>(envListRes.value, 'environments')
+      : []
+
+  const { localEnv, remoteEnvs } = discoverEnvironmentsFromCli(hosts, savedEnvs, includeRemote)
+
+  // Always fetch local; fetch discovered remote environments concurrently with independent timeouts
+  const localPromise = fetchSingleEnvironmentViaCli(localEnv, hosts, CLI_TIMEOUT_MS, signal)
+  const remotePromises = remoteEnvs.map((env) =>
+    fetchSingleEnvironmentViaCli(env, [], remoteTimeoutMs, signal)
+  )
+
+  const [localData, ...remoteResults] = await Promise.all([
+    localPromise,
+    ...remotePromises.map((p) =>
+      p.catch(
+        (err): EnvironmentRawInput => ({
+          id: 'unknown',
+          name: 'Remote',
+          kind: 'remote',
+          platform: null,
+          status: 'error',
+          error: err instanceof Error ? err.message : String(err),
+          automations: [],
+          bots: [],
+          runs: [],
+          hosts: []
+        })
+      )
+    )
+  ])
+
+  const validRemotes = remoteResults.filter((r) => r.id !== 'unknown')
+
+  return buildMultiEnvironmentSnapshot({
+    environments: [localData, ...validRemotes],
     source: 'cli-enriched',
+    remoteDiscoveryEnabled: includeRemote,
     nowMs: Date.now(),
     locale
   })
@@ -141,17 +348,29 @@ async function fetchViaHostApi(
   orca: OrcaWorkerApi,
   fallbackReason: string,
   locale: SupportedLocale,
+  includeRemote: boolean,
   signal?: AbortSignal
 ): Promise<SnapshotData> {
   const res = await orca.host.call('automation.list', {}, signal ? { signal } : undefined)
   const rawList = (res?.automations ?? []) as HostApiAutomationRaw[]
   const automations = normalizeHostApiAutomations(rawList)
-  return buildSnapshot({
-    automations,
-    bots: [],
-    runs: [],
+  return buildMultiEnvironmentSnapshot({
+    environments: [
+      {
+        id: 'local',
+        name: 'Local',
+        kind: 'local',
+        platform: process.platform || null,
+        status: 'online',
+        automations,
+        bots: [],
+        runs: [],
+        hosts: []
+      }
+    ],
     source: 'host-api',
     fallbackReason,
+    remoteDiscoveryEnabled: includeRemote,
     nowMs: Date.now(),
     locale
   })
@@ -162,13 +381,14 @@ async function collectSnapshot(
   locale: SupportedLocale,
   signal?: AbortSignal
 ): Promise<SnapshotData> {
+  const { includeRemote, remoteTimeoutMs } = await resolveRemoteSettings(orca)
   let snapshot: SnapshotData
   try {
-    snapshot = await fetchViaCli(locale, signal)
+    snapshot = await fetchViaCli(locale, includeRemote, remoteTimeoutMs, signal)
   } catch (cliError) {
     const reason = cliError instanceof Error ? cliError.message : String(cliError)
     orca.log(`CLI enrichment unavailable, falling back to Host API: ${reason}`)
-    snapshot = await fetchViaHostApi(orca, reason, locale, signal)
+    snapshot = await fetchViaHostApi(orca, reason, locale, includeRemote, signal)
   }
 
   // Persist a compact cache so the panel can paint immediately on next cold open.
@@ -195,12 +415,18 @@ async function executeRunNow(
     }
   }
 
+  const envId = input.environmentId ?? 'local'
+  if (!isValidEnvironmentId(envId)) {
+    return {
+      ok: false,
+      message: msg.invalidEnvironmentId,
+      error: 'invalid_environment_id'
+    }
+  }
+
   try {
-    const payload = await execOrcaJson(
-      ['automations', 'run', input.automationId, '--json'],
-      RUN_NOW_TIMEOUT_MS,
-      signal
-    )
+    const args = ['automations', 'run', input.automationId, ...envArgsFor(envId), '--json']
+    const payload = await execOrcaJson(args, RUN_NOW_TIMEOUT_MS, signal)
     let runId: string | undefined
     if (payload && typeof payload === 'object') {
       const res = (payload as { result?: Record<string, unknown> }).result
@@ -233,7 +459,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('runNow', async (input, { signal }) => {
     const locale = await resolveWorkerLocale(orca, input?.locale)
     const result = await executeRunNow(input, locale, signal)
-    orca.log(`runNow ${input?.automationId ?? 'unknown'}: ${result.ok ? 'ok' : result.error}`)
+    orca.log(
+      `runNow ${input?.automationId ?? 'unknown'}@${input?.environmentId ?? 'local'}: ${result.ok ? 'ok' : result.error}`
+    )
     return result
   })
 

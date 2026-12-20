@@ -260,6 +260,7 @@ export const SCHEDULE_STRINGS: Record<SupportedLocale, ScheduleLocaleStrings> = 
 
 export interface WorkerMessages {
   invalidAutomationId: string
+  invalidEnvironmentId: string
   triggered: (runId?: string) => string
   triggerFailed: (reason: string) => string
   refreshed: (enabled: number, total: number, today: number, source: string) => string
@@ -268,6 +269,7 @@ export interface WorkerMessages {
 export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   en: {
     invalidAutomationId: 'Invalid automation ID',
+    invalidEnvironmentId: 'Invalid environment ID',
     triggered: (id) => (id ? `Run triggered (${id.slice(0, 8)})` : 'Run triggered'),
     triggerFailed: (msg) => `Trigger failed: ${msg}`,
     refreshed: (e, t, today, src) =>
@@ -275,6 +277,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   'zh-CN': {
     invalidAutomationId: '无效的自动化任务 ID',
+    invalidEnvironmentId: '无效的远程环境 ID',
     triggered: (id) => (id ? `已触发执行 (${id.slice(0, 8)})` : '已触发执行'),
     triggerFailed: (msg) => `触发失败：${msg}`,
     refreshed: (e, t, today, src) =>
@@ -282,6 +285,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   'zh-TW': {
     invalidAutomationId: '無效的自動化任務 ID',
+    invalidEnvironmentId: '無效的遠端環境 ID',
     triggered: (id) => (id ? `已觸發執行 (${id.slice(0, 8)})` : '已觸發執行'),
     triggerFailed: (msg) => `觸發失敗：${msg}`,
     refreshed: (e, t, today, src) =>
@@ -289,6 +293,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   ja: {
     invalidAutomationId: '無効なオートメーション ID です',
+    invalidEnvironmentId: '無効なリモート環境 ID です',
     triggered: (id) => (id ? `実行を開始しました (${id.slice(0, 8)})` : '実行を開始しました'),
     triggerFailed: (msg) => `実行に失敗しました: ${msg}`,
     refreshed: (e, t, today, src) =>
@@ -296,6 +301,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   ko: {
     invalidAutomationId: '유효하지 않은 자동화 ID입니다',
+    invalidEnvironmentId: '유효하지 않은 원격 환경 ID입니다',
     triggered: (id) => (id ? `실행이 트리거되었습니다 (${id.slice(0, 8)})` : '실행이 트리거되었습니다'),
     triggerFailed: (msg) => `실행 실패: ${msg}`,
     refreshed: (e, t, today, src) =>
@@ -303,6 +309,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   de: {
     invalidAutomationId: 'Ungültige Automations-ID',
+    invalidEnvironmentId: 'Ungültige Umgebungs-ID',
     triggered: (id) => (id ? `Ausführung gestartet (${id.slice(0, 8)})` : 'Ausführung gestartet'),
     triggerFailed: (msg) => `Auslösen fehlgeschlagen: ${msg}`,
     refreshed: (e, t, today, src) =>
@@ -310,6 +317,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   fr: {
     invalidAutomationId: 'ID d’automatisation invalide',
+    invalidEnvironmentId: 'ID d’environnement invalide',
     triggered: (id) => (id ? `Exécution lancée (${id.slice(0, 8)})` : 'Exécution lancée'),
     triggerFailed: (msg) => `Échec du lancement : ${msg}`,
     refreshed: (e, t, today, src) =>
@@ -317,6 +325,7 @@ export const WORKER_MESSAGES: Record<SupportedLocale, WorkerMessages> = {
   },
   es: {
     invalidAutomationId: 'ID de automatización no válido',
+    invalidEnvironmentId: 'ID de entorno no válido',
     triggered: (id) => (id ? `Ejecución iniciada (${id.slice(0, 8)})` : 'Ejecución iniciada'),
     triggerFailed: (msg) => `Error al ejecutar: ${msg}`,
     refreshed: (e, t, today, src) =>

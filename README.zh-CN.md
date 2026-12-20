@@ -4,7 +4,7 @@
 
 # Automation Control
 
-**为 [Orca](https://orca.dev) 打造的自动化任务精密控制室：24 小时触发热力密度图、同分并发撞车雷达与 Bot 舰队运行监控。**
+**为 [Orca](https://orca.dev) 打造的多机自动化精密控制室：24 小时触发热力密度图、同分并发撞车雷达、远程 Orca 环境聚合与 Bot 舰队监控。**
 
 <p>
   <a href="./README.md">English</a> ·
@@ -55,6 +55,7 @@ Automation Control 自动适配 Orca 窄侧边栏与宽屏双栏布局，自动�
 
 ## 核心特性
 
+- **多机 & 远程 Orca 环境聚合** — 自动发现已配对的远程 Orca 服务器（`orca environment list`）与中继 WSL 主机，并行拉取各机器的定时任务与运行历史；顶部支持在 **全部机器** 与任意单机间零延迟切换，自动展示 **SSH / WSL 执行目标主机标签**，并支持跨机 `运行`（自动携带 `--environment`）。离线远程机器优雅降级提示，绝不阻塞本机数据。
 - **24 小时触发热力密度图 & 同分并发撞车雷达** — 完整解析标准 5 段 Cron、iCal `RRULE` 与一次性 `once.by` 排期，按各任务时区精准还原今日 24 小时触发分布。自动标识峰值时段，并在同一分钟存在多任务撞车时点亮 **同分并发** 徽章；点击任意小时柱状条即可穿透查看分钟级排期明细。
 - **4 项可交互 KPI 指标条** — 一览 **启用任务**、**今日触发**、**执行中** 与 **撞车峰值**；点击卡片直接定位热力图、峰值时段或近期运行流。
 - **即将执行 & 一次性预约队列** — 按时间先后排列并附带本地实时刷新的相对倒计时（`+5m`、`+2h25m`、`即将`），同时提供 **预约（One-Shot）** 与 **已暂停（Paused）** 专属视图。
@@ -121,11 +122,12 @@ Automation Control 内置 **8 种语言**，默认采用 **Auto（自动跟随 O
 ├───────────────────────────────────┬─────────────────────────────────────┤
 │  Trusted Worker (src/worker.ts)   │  隔离 HTML 面板 (src/panel.*)       │
 │  ───────────────────────────────  │  ─────────────────────────────────  │
-│  1. 本地 Orca CLI（主通道）:       │  • 纯 HTML / CSS / ES Module JS     │
-│     • orca automations list       │  • 零外部运行时依赖                 │
-│     • orca bot list               │  • 零外部网络请求                   │
-│     • orca automations runs       │  • 原生深色 / 浅色主题自动同步      │
-│     • orca automations run <id>   │  • 8 语言实时切换                   │
+│  1. 本地 & 远程 CLI（主通道）:     │  • 纯 HTML / CSS / ES Module JS     │
+│     • orca host list --include-wsl│  • 多机 / 远程环境秒级切换栏        │
+│     • orca environment list       │  • 零外部运行时依赖                 │
+│     • orca automations list/runs  │  • 零外部网络请求                   │
+│       (--environment <id>)        │  • 原生深色 / 浅色主题自动同步      │
+│     • orca bot list / run <id>    │  • 8 语言实时切换                   │
 │  2. Host API（降级通道）:          │  • 本地 30 秒时钟与倒计时刷新       │
 │     • automation.list             │                                     │
 │  3. 排期引擎 (schedule.ts):        │  RPC: snapshot / runNow             │
@@ -146,6 +148,8 @@ Automation Control 内置 **8 种语言**，默认采用 **Auto（自动跟随 O
 | 设置键 | 类型 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
 | `language` | `string`（枚举） | `auto` | 面板语言（`auto`、`en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`de`、`fr`、`es`）。 |
+| `includeRemoteEnvironments` | `boolean` | `true` | 自动发现并聚合已配对的远程 Orca 服务器与中继 WSL 主机。 |
+| `remoteTimeoutSeconds` | `integer`（`3`–`30`） | `8` | 单个远程 Orca 环境的拉取超时秒数，超时或离线不会影响本机数据。 |
 | `refreshIntervalSeconds` | `integer`（`15`–`600`） | `60` | 自动刷新快照的间隔秒数。 |
 | `showPausedByDefault` | `boolean` | `false` | 打开面板时默认切换到「暂停」标签页。 |
 
@@ -169,7 +173,7 @@ Automation Control 遵循 **最小权限原则**，仅申请以下三项能力�
 
 **安全保障：**
 - **零遥测、零外联**：绝不向任何第三方服务器发送数据。
-- **安全子进程调用**：所有本地 CLI 调用均通过 `child_process.execFile(..., { shell: false })` 执行，杜绝命令注入；`runNow` 传入的 `automationId` 经过 `/^[a-zA-Z0-9][a-zA-Z0-9_-]{3,127}$/` 严格校验。
+- **安全子进程调用**：所有本地及远程 CLI 调用均通过 `child_process.execFile(..., { shell: false })` 执行，杜绝命令注入；`automationId` 与 `environmentId` 均经过严格正则白名单校验，远程发现仅查询用户已在 Orca 中配对保存的环境。
 - **两步防误触触发**：手动立即执行需先点击 `运行`，并在 4 秒内二次点击 `确认执行?`。
 
 ---

@@ -2,35 +2,35 @@
   "manifestVersion": 2,
   "id": "automation-control",
   "name": "Automation Control",
-  "version": "1.0.0",
-  "description": "High-density 24-hour schedule heatmap, collision radar, and bot fleet monitor for Orca automations. Inspect upcoming queues, run history, and trigger runs safely across 8 languages.",
+  "version": "1.1.0",
+  "description": "High-density 24-hour schedule heatmap, collision radar, and multi-machine bot fleet monitor for Orca automations. Inspect local, SSH, and paired remote Orca environments across 8 languages.",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.jpg",
-    "alt": "Automation Control for Orca in dark wide dashboard and light sidebar layouts, showing the 24-hour trigger heatmap, collision radar, and bot fleet"
+    "alt": "Automation Control in dark wide and light sidebar layouts with multi-machine switcher, 24h heatmap, collision radar, and bot fleet"
   },
   "screenshots": [
     {
       "path": "assets/screenshots/overview-dark-en.jpg",
-      "alt": "Dark mode overview showing 4 KPIs, 24-hour trigger density heatmap with same-minute collision inspection, Next Up queue, and Bot Fleet sparklines",
-      "caption": "24-hour trigger density heatmap with click-to-inspect same-minute collisions, Next Up queue, and Bot Fleet overview.",
+      "alt": "Dark multi-machine overview with machine switcher, 4 KPIs, 24h collision heatmap, Next Up queue, and Bot Fleet sparklines",
+      "caption": "Monitor local, SSH, and paired remote Orca machines with a 24h collision heatmap and Bot Fleet sparklines.",
       "theme": "dark"
     },
     {
       "path": "assets/screenshots/runs-dark-en.jpg",
-      "alt": "Dark mode Recent Runs view showing status badges, bot attribution, run numbers, error highlights, and cleaned output previews",
-      "caption": "Inspect recent automation runs with status badges, error details, and output previews.",
+      "alt": "Dark mode Recent Runs view showing status badges, bot and machine attribution, run numbers, error highlights, and cleaned output previews",
+      "caption": "Inspect recent runs across machines with status badges, error details, and output previews.",
       "theme": "dark"
     },
     {
       "path": "assets/screenshots/overview-light-en.jpg",
-      "alt": "Light mode overview adapting automatically to Orca's light theme with full 24-hour heatmap and Bot Fleet breakdown",
-      "caption": "Native light theme synchronization with crisp typography and tabular numbers.",
+      "alt": "Light mode multi-machine overview adapting automatically to Orca's light theme with full 24-hour heatmap and Bot Fleet breakdown",
+      "caption": "Native light theme synchronization with crisp typography and instant machine switching.",
       "theme": "light"
     },
     {
       "path": "assets/screenshots/overview-dark-zh-CN.jpg",
-      "alt": "Simplified Chinese interface automatically following Orca's UI locale with localized human-readable schedule descriptions",
+      "alt": "Simplified Chinese interface automatically following Orca's UI locale with multi-machine controls and localized schedule descriptions",
       "caption": "Full 8-language localization that automatically follows Orca's UI locale.",
       "theme": "dark"
     }
@@ -96,6 +96,22 @@
           "Français",
           "Español"
         ]
+      },
+      {
+        "key": "includeRemoteEnvironments",
+        "title": "Include paired remote Orca machines / 聚合远程 Orca 机器",
+        "description": "Automatically discover saved paired remote Orca environments and relayed WSL hosts, aggregate their automations, and enable cross-machine Run Now.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "remoteTimeoutSeconds",
+        "title": "Remote machine timeout (seconds) / 远程机器超时（秒）",
+        "description": "Per-environment timeout when fetching automations from paired remote Orca servers. Offline machines degrade gracefully without blocking local data.",
+        "type": "integer",
+        "default": 8,
+        "minimum": 3,
+        "maximum": 30
       },
       {
         "key": "refreshIntervalSeconds",

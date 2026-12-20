@@ -4,6 +4,10 @@ export type DataSource = 'cli-enriched' | 'host-api'
 
 export type AutomationKind = 'recurring' | 'once'
 
+export type EnvironmentKind = 'local' | 'remote' | 'wsl'
+
+export type EnvironmentStatus = 'online' | 'offline' | 'error'
+
 export type RunStatus =
   | 'completed'
   | 'dispatched'
@@ -16,6 +20,19 @@ export type RunStatus =
   | 'skipped'
   | string
 
+export type EnvironmentSummary = {
+  id: string
+  name: string
+  kind: EnvironmentKind
+  platform: string | null
+  status: EnvironmentStatus
+  error?: string
+  enabledCount: number
+  totalCount: number
+  todayTriggerCount: number
+  liveRunningCount: number
+}
+
 export type HourTrigger = {
   hour: number
   minute: number
@@ -24,6 +41,9 @@ export type HourTrigger = {
   name: string
   bot: string
   kind: AutomationKind
+  environmentId: string
+  environmentName: string
+  targetHost: string | null
 }
 
 export type HourBucket = {
@@ -39,6 +59,10 @@ export type AutomationItem = {
   bot: string
   botId: string | null
   agent: string | null
+  environmentId: string
+  environmentName: string
+  targetHost: string | null
+  targetType: string | null
   enabled: boolean
   kind: AutomationKind
   schedule: string | null
@@ -53,7 +77,10 @@ export type AutomationItem = {
 }
 
 export type BotGroup = {
+  key: string
   bot: string
+  environmentId: string
+  environmentName: string
   automationCount: number
   todayTriggerCount: number
   liveRunningCount: number
@@ -66,6 +93,8 @@ export type RunRecord = {
   automationId: string
   automationName: string
   bot: string
+  environmentId: string
+  environmentName: string
   runNumber: number | null
   status: RunStatus
   trigger: string | null
@@ -93,6 +122,8 @@ export type SnapshotData = {
   timezone: string
   source: DataSource
   fallbackReason?: string
+  remoteDiscoveryEnabled: boolean
+  environments: EnvironmentSummary[]
   summary: SnapshotSummary
   hourBuckets: HourBucket[]
   upcoming: AutomationItem[]
@@ -109,6 +140,7 @@ export type SnapshotRequestInput = {
 
 export type RunNowInput = {
   automationId: string
+  environmentId?: string
   locale?: string
 }
 
